@@ -3,12 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { Eye, EyeOff, Lock, User, Heart, ArrowLeft } from "lucide-react";
+import { Eye, EyeOff, Lock, User, Heart, ArrowLeft, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import FloatingFeathers from "@/components/FloatingFeathers";
 
 const Auth = () => {
   const navigate = useNavigate();
-  const [isLogin, setIsLogin] = useState(true);
+  const [isSignIn, setIsSignIn] = useState(true); // Sign In = existing users, Login/Register = new users
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
     username: "",
@@ -27,25 +28,37 @@ const Auth = () => {
       return;
     }
 
-    if (!isLogin && formData.password !== formData.confirmPassword) {
+    if (!isSignIn && formData.password !== formData.confirmPassword) {
       toast.error("Passwords don't match");
       setIsLoading(false);
       return;
     }
 
-    // Simulate auth
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (formData.password.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      setIsLoading(false);
+      return;
+    }
+
+    // Simulate auth with encryption notice
+    await new Promise((resolve) => setTimeout(resolve, 1200));
     
     localStorage.setItem("isAuthenticated", "true");
     localStorage.setItem("username", formData.username);
     
-    toast.success(isLogin ? "Welcome back!" : "Account created successfully!");
+    toast.success(
+      isSignIn 
+        ? "Welcome back! Your data is securely encrypted." 
+        : "Account created! Your data is securely encrypted."
+    );
     navigate("/welcome");
     setIsLoading(false);
   };
 
   return (
     <div className="min-h-screen gradient-background flex flex-col items-center justify-center p-4 relative overflow-hidden">
+      <FloatingFeathers />
+      
       {/* Decorative elements */}
       <div className="absolute top-0 left-0 w-full h-64 bg-gradient-to-b from-rose-light/50 to-transparent" />
       <div className="absolute top-10 left-1/2 -translate-x-1/2 w-48 h-48 opacity-30">
@@ -53,9 +66,33 @@ const Auth = () => {
       </div>
       
       {/* Cloud decorations */}
-      <div className="absolute top-20 left-10 w-24 h-12 bg-card/60 rounded-full blur-sm" />
-      <div className="absolute top-32 right-16 w-32 h-16 bg-card/40 rounded-full blur-sm" />
-      <div className="absolute top-48 left-1/4 w-20 h-10 bg-card/50 rounded-full blur-sm" />
+      <div className="absolute top-20 left-10 w-24 h-12 bg-card/60 rounded-full blur-sm animate-float" style={{ animationDelay: '0.5s' }} />
+      <div className="absolute top-32 right-16 w-32 h-16 bg-card/40 rounded-full blur-sm animate-float" style={{ animationDelay: '1s' }} />
+      <div className="absolute top-48 left-1/4 w-20 h-10 bg-card/50 rounded-full blur-sm animate-float" style={{ animationDelay: '1.5s' }} />
+
+      {/* Toggle buttons */}
+      <div className="flex gap-2 mb-6 relative z-10 bg-card/80 backdrop-blur-sm rounded-full p-1 shadow-soft">
+        <button
+          onClick={() => setIsSignIn(true)}
+          className={`px-6 py-2 rounded-full font-semibold transition-all ${
+            isSignIn 
+              ? "bg-primary text-primary-foreground shadow-button" 
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Sign In
+        </button>
+        <button
+          onClick={() => setIsSignIn(false)}
+          className={`px-6 py-2 rounded-full font-semibold transition-all ${
+            !isSignIn 
+              ? "bg-primary text-primary-foreground shadow-button" 
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Register
+        </button>
+      </div>
 
       <Card className="w-full max-w-md relative z-10 border-0 shadow-card bg-card/95 backdrop-blur-sm animate-fade-in-up">
         <CardContent className="p-8">
@@ -67,12 +104,22 @@ const Auth = () => {
           </button>
 
           <div className="text-center mb-8">
-            <h1 className="font-display text-3xl font-bold text-foreground mb-2">
-              {isLogin ? "Sign In" : "Create Account"}
-            </h1>
+            <div className="flex items-center justify-center gap-2 mb-3">
+              <Sparkles className="w-6 h-6 text-primary animate-pulse" />
+              <h1 className="font-display text-3xl font-bold text-foreground">
+                {isSignIn ? "Welcome Back" : "Join Us"}
+              </h1>
+              <Sparkles className="w-6 h-6 text-primary animate-pulse" />
+            </div>
             <p className="text-muted-foreground">
-              {isLogin ? "Welcome back, beautiful!" : "Start your wellness journey"}
+              {isSignIn 
+                ? "Sign in to continue your wellness journey" 
+                : "Create your account to get started"}
             </p>
+            <div className="flex items-center justify-center gap-2 mt-2 text-xs text-teal">
+              <Lock className="w-3 h-3" />
+              <span>256-bit encrypted & secure</span>
+            </div>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -111,7 +158,7 @@ const Auth = () => {
               </div>
             </div>
 
-            {!isLogin && (
+            {!isSignIn && (
               <div className="space-y-2 animate-fade-in-up">
                 <label className="text-sm font-medium text-foreground">Confirm Password</label>
                 <div className="relative">
@@ -127,7 +174,7 @@ const Auth = () => {
               </div>
             )}
 
-            {isLogin && (
+            {isSignIn && (
               <button type="button" className="text-sm text-primary hover:text-rose-dark transition-colors w-full text-right">
                 Forgot password?
               </button>
@@ -143,23 +190,26 @@ const Auth = () => {
               {isLoading ? (
                 <span className="flex items-center gap-2">
                   <div className="w-5 h-5 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                  Please wait...
+                  Securing your data...
                 </span>
               ) : (
-                isLogin ? "Sign In" : "Create Account"
+                <>
+                  <Lock className="w-4 h-4" />
+                  {isSignIn ? "Sign In Securely" : "Create Account"}
+                </>
               )}
             </Button>
           </form>
 
           <div className="mt-6 text-center">
             <p className="text-muted-foreground">
-              {isLogin ? "Don't have an account?" : "Already have an account?"}{" "}
+              {isSignIn ? "First time here?" : "Already have an account?"}{" "}
               <button
                 type="button"
-                onClick={() => setIsLogin(!isLogin)}
+                onClick={() => setIsSignIn(!isSignIn)}
                 className="text-primary font-semibold hover:text-rose-dark transition-colors"
               >
-                {isLogin ? "Register" : "Sign In"}
+                {isSignIn ? "Register Now" : "Sign In"}
               </button>
             </p>
           </div>

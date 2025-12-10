@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Play, ChevronRight, Sparkles } from "lucide-react";
 import logo from "@/assets/logo.jpg";
+import FloatingFeathers from "@/components/FloatingFeathers";
 
 const Welcome = () => {
   const navigate = useNavigate();
@@ -23,8 +24,9 @@ const Welcome = () => {
   }, []);
 
   return (
-    <div className="min-h-screen gradient-background p-4 md:p-8 overflow-hidden">
-      <div className="max-w-4xl mx-auto">
+    <div className="min-h-screen gradient-background p-4 md:p-8 overflow-hidden relative">
+      <FloatingFeathers />
+      <div className="max-w-4xl mx-auto relative z-10">
         {/* Header with Logo */}
         <div className="text-center mb-8 animate-fade-in-up">
           <div className="inline-block mb-4">

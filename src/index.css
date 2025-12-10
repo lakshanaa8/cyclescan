@@ -168,6 +168,48 @@
 }
 
 @layer utilities {
+  /* Feather animations */
+  @keyframes feather-fall {
+    0% {
+      transform: translateY(-10vh) translateX(0);
+    }
+    25% {
+      transform: translateY(25vh) translateX(20px);
+    }
+    50% {
+      transform: translateY(50vh) translateX(-15px);
+    }
+    75% {
+      transform: translateY(75vh) translateX(25px);
+    }
+    100% {
+      transform: translateY(110vh) translateX(-10px);
+    }
+  }
+
+  @keyframes feather-sway {
+    0%, 100% {
+      transform: rotate(-15deg) scale(1);
+    }
+    25% {
+      transform: rotate(10deg) scale(1.02);
+    }
+    50% {
+      transform: rotate(-10deg) scale(0.98);
+    }
+    75% {
+      transform: rotate(15deg) scale(1.01);
+    }
+  }
+
+  .animate-feather-fall {
+    animation: feather-fall 15s ease-in-out infinite;
+  }
+
+  .animate-feather-sway {
+    animation: feather-sway 4s ease-in-out infinite;
+  }
+
   /* Waveform animations */
   @keyframes wave {
     0%, 100% { transform: scaleY(0.5); }
@@ -223,6 +265,14 @@
       opacity: 1;
       transform: translateX(0);
     }
+  }
+
+  @keyframes ppg-wave {
+    0% { d: path("M0,50 Q10,30 20,50 T40,50 T60,50 T80,50 T100,50"); }
+    25% { d: path("M0,50 Q10,20 20,50 T40,50 T60,50 T80,50 T100,50"); }
+    50% { d: path("M0,50 Q10,40 20,50 T40,50 T60,50 T80,50 T100,50"); }
+    75% { d: path("M0,50 Q10,25 20,50 T40,50 T60,50 T80,50 T100,50"); }
+    100% { d: path("M0,50 Q10,30 20,50 T40,50 T60,50 T80,50 T100,50"); }
   }
 
   .animate-wave {

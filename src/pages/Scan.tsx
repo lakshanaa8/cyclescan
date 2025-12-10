@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import FloatingFeathers from "@/components/FloatingFeathers";
 
 const Scan = () => {
   const navigate = useNavigate();
@@ -22,6 +23,8 @@ const Scan = () => {
   const [progress, setProgress] = useState(0);
   const [motionAlert, setMotionAlert] = useState(false);
   const [scanComplete, setScanComplete] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const animationRef = useRef<number>();
   
   // Simulated real-time data
   const [vitals, setVitals] = useState({
@@ -48,6 +51,124 @@ const Scan = () => {
         icon: <AlertTriangle className="w-5 h-5" />,
       });
     }
+  }, [isScanning, scanComplete]);
+
+  // Combined waveform drawing
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const width = canvas.width;
+    const height = canvas.height;
+    let time = 0;
+
+    const draw = () => {
+      ctx.clearRect(0, 0, width, height);
+      
+      // Background grid
+      ctx.strokeStyle = 'hsla(345, 30%, 70%, 0.15)';
+      ctx.lineWidth = 1;
+      for (let y = 0; y < height; y += 20) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+
+      const centerY = height / 2;
+      
+      // 1. HRV Sparkline (faint, behind) - subtle wavy line
+      ctx.beginPath();
+      ctx.strokeStyle = 'hsla(175, 50%, 55%, 0.35)';
+      ctx.lineWidth = 1.5;
+      for (let x = 0; x < width; x++) {
+        const hrvY = centerY + Math.sin((x + time * 0.5) * 0.03) * 15 + 
+                     Math.sin((x + time) * 0.08) * 8;
+        if (x === 0) ctx.moveTo(x, hrvY);
+        else ctx.lineTo(x, hrvY);
+      }
+      ctx.stroke();
+
+      // 2. EDA Ticks (vertical pulses)
+      ctx.strokeStyle = 'hsla(15, 75%, 70%, 0.6)';
+      ctx.lineWidth = 2;
+      const edaInterval = 40;
+      for (let x = (time * 2) % edaInterval; x < width; x += edaInterval) {
+        const pulseHeight = 15 + Math.random() * 20;
+        ctx.beginPath();
+        ctx.moveTo(x, centerY + pulseHeight);
+        ctx.lineTo(x, centerY - pulseHeight);
+        ctx.stroke();
+      }
+
+      // 3. PPG Wave (front, prominent) - classic heartbeat pattern
+      ctx.beginPath();
+      ctx.strokeStyle = 'hsla(345, 65%, 60%, 1)';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = 'hsla(345, 65%, 60%, 0.5)';
+      ctx.shadowBlur = 8;
+      
+      for (let x = 0; x < width; x++) {
+        const phase = ((x + time * 3) % 80) / 80;
+        let ppgY = centerY;
+        
+        // Create heartbeat-like PPG waveform
+        if (phase < 0.1) {
+          // P wave (small bump)
+          ppgY = centerY - Math.sin(phase * Math.PI / 0.1) * 8;
+        } else if (phase < 0.2) {
+          // Baseline
+          ppgY = centerY;
+        } else if (phase < 0.25) {
+          // Q dip
+          ppgY = centerY + (phase - 0.2) * 80;
+        } else if (phase < 0.35) {
+          // R peak (sharp spike)
+          ppgY = centerY - 35 + Math.abs(phase - 0.3) * 700;
+        } else if (phase < 0.4) {
+          // S dip
+          ppgY = centerY + (0.4 - phase) * 60;
+        } else if (phase < 0.6) {
+          // T wave
+          ppgY = centerY - Math.sin((phase - 0.4) * Math.PI / 0.2) * 15;
+        } else {
+          // Baseline
+          ppgY = centerY + Math.sin((phase - 0.6) * Math.PI * 2.5) * 3;
+        }
+        
+        if (x === 0) ctx.moveTo(x, ppgY);
+        else ctx.lineTo(x, ppgY);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      if (isScanning && !scanComplete) {
+        time += 1;
+        animationRef.current = requestAnimationFrame(draw);
+      }
+    };
+
+    if (isScanning && !scanComplete) {
+      draw();
+    } else {
+      // Draw static state
+      ctx.clearRect(0, 0, width, height);
+      ctx.strokeStyle = 'hsla(345, 30%, 70%, 0.3)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, height / 2);
+      ctx.lineTo(width, height / 2);
+      ctx.stroke();
+    }
+
+    return () => {
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+      }
+    };
   }, [isScanning, scanComplete]);
 
   // Update vitals during scan
@@ -104,30 +225,10 @@ const Scan = () => {
     toast.info("Scan restarted. Keep your hand still.");
   };
 
-  // Waveform bars
-  const WaveformBars = ({ count = 20, color = "primary" }: { count?: number; color?: string }) => (
-    <div className="flex items-end justify-center gap-1 h-16">
-      {Array.from({ length: count }).map((_, i) => (
-        <div
-          key={i}
-          className={cn(
-            "w-1 rounded-full transition-all duration-150",
-            color === "primary" ? "bg-primary" : color === "coral" ? "bg-coral" : "bg-teal"
-          )}
-          style={{
-            height: isScanning 
-              ? `${20 + Math.sin(Date.now() / 200 + i * 0.5) * 40 + Math.random() * 20}%`
-              : "20%",
-            animationDelay: `${i * 50}ms`,
-          }}
-        />
-      ))}
-    </div>
-  );
-
   return (
-    <div className="min-h-screen gradient-background p-4 md:p-8">
-      <div className="max-w-2xl mx-auto">
+    <div className="min-h-screen gradient-background p-4 md:p-8 relative">
+      <FloatingFeathers />
+      <div className="max-w-2xl mx-auto relative z-10">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
           <button
@@ -167,7 +268,7 @@ const Scan = () => {
           )}
         </div>
 
-        {/* Main Scan Visualization */}
+        {/* Main Scan Visualization - Combined Waveform */}
         <Card className="border-0 shadow-card mb-6 overflow-hidden animate-fade-in-up">
           <CardContent className="p-0">
             {/* Gradient Header */}
@@ -178,40 +279,34 @@ const Scan = () => {
               <h2 className="font-display text-xl font-bold text-primary-foreground relative z-10">
                 Biosensor Waveforms
               </h2>
+              <p className="text-primary-foreground/80 text-sm mt-1 relative z-10">
+                PPG • HRV Sparkline • EDA Ticks
+              </p>
             </div>
 
-            {/* Waveform Visualization */}
-            <div className="p-6 space-y-6">
-              {/* PPG Waveform */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-muted-foreground">PPG Signal</span>
-                  <span className="text-xs text-primary">Photoplethysmography</span>
-                </div>
-                <div className="bg-rose-light/50 rounded-xl p-4">
-                  <WaveformBars count={30} color="primary" />
-                </div>
-              </div>
-
-              {/* HRV Sparkline */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-muted-foreground">HRV Sparkline</span>
-                  <span className="text-xs text-teal">Heart Rate Variability</span>
-                </div>
-                <div className="bg-secondary/50 rounded-xl p-4">
-                  <WaveformBars count={25} color="teal" />
-                </div>
-              </div>
-
-              {/* EDA Ticks */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-muted-foreground">EDA Ticks</span>
-                  <span className="text-xs text-coral">Electrodermal Activity</span>
-                </div>
-                <div className="bg-coral/10 rounded-xl p-4">
-                  <WaveformBars count={15} color="coral" />
+            {/* Combined Waveform Canvas */}
+            <div className="p-6">
+              <div className="bg-rose-light/30 rounded-xl p-4 relative overflow-hidden">
+                <canvas 
+                  ref={canvasRef} 
+                  width={600} 
+                  height={180}
+                  className="w-full h-44 rounded-lg"
+                />
+                {/* Legend */}
+                <div className="flex flex-wrap gap-4 mt-4 justify-center">
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-1 bg-primary rounded-full" />
+                    <span className="text-xs text-muted-foreground">PPG Wave</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-0.5 bg-teal/50 rounded-full" />
+                    <span className="text-xs text-muted-foreground">HRV Sparkline</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-0.5 h-4 bg-coral rounded-full" />
+                    <span className="text-xs text-muted-foreground">EDA Ticks</span>
+                  </div>
                 </div>
               </div>
             </div>
