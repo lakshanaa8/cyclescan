@@ -9,6 +9,7 @@ import Welcome from "./pages/Welcome";
 import ProfileSetup from "./pages/ProfileSetup";
 import Scan from "./pages/Scan";
 import Results from "./pages/Results";
+import NextActions from "./pages/NextActions";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +27,7 @@ const App = () => (
           <Route path="/profile-setup" element={<ProfileSetup />} />
           <Route path="/scan" element={<Scan />} />
           <Route path="/results" element={<Results />} />
+          <Route path="/next-actions" element={<NextActions />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
