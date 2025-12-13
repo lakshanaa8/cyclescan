@@ -40,6 +40,8 @@ const NextActions = () => {
   const [showFaceScan, setShowFaceScan] = useState(false);
   const [faceScanProgress, setFaceScanProgress] = useState(0);
   const [faceScanComplete, setFaceScanComplete] = useState(false);
+  const [showHydrationGuide, setShowHydrationGuide] = useState(false);
+  const [showDailyDiet, setShowDailyDiet] = useState(false);
 
   // Get flag from navigation state or default to yellow
   const flag: FlagType = location.state?.flag || "yellow";
@@ -79,6 +81,74 @@ const NextActions = () => {
     setFaceScanComplete(false);
   };
 
+  // Face scan results with numeric values for dynamic meal planning
+  const [faceScanResults, setFaceScanResults] = useState({
+    hydration: 0,
+    iron: 0,
+    fatigue: 0,
+  });
+
+  useEffect(() => {
+    if (faceScanComplete) {
+      setFaceScanResults({
+        hydration: flag === "red" ? Math.floor(Math.random() * 20) + 30 : flag === "yellow" ? Math.floor(Math.random() * 20) + 45 : Math.floor(Math.random() * 20) + 60,
+        iron: flag === "red" ? Math.floor(Math.random() * 20) + 25 : flag === "yellow" ? Math.floor(Math.random() * 20) + 40 : Math.floor(Math.random() * 20) + 55,
+        fatigue: flag === "red" ? Math.floor(Math.random() * 20) + 60 : flag === "yellow" ? Math.floor(Math.random() * 20) + 45 : Math.floor(Math.random() * 20) + 25,
+      });
+    }
+  }, [faceScanComplete, flag]);
+
+  // Dynamic meal plans based on scan results
+  const getMealPlan = () => {
+    const ironLow = faceScanResults.iron < 50;
+    const fatigueLow = faceScanResults.fatigue < 50;
+    const hydrationLow = faceScanResults.hydration < 50;
+
+    if (ironLow) {
+      return {
+        title: "Iron-Boosting Diet Plan",
+        breakfast: { meal: "Ragi dosa with jaggery, dates, sesame chutney", icon: "🫓" },
+        snacks: { meal: "Roasted chana, peanuts, dry dates", icon: "🥜" },
+        lunch: { meal: "Spinach sambar, brown rice, beetroot poriyal", icon: "🍚" },
+        dinner: { meal: "Ragi mudde, greens curry, dal", icon: "🥘" },
+      };
+    } else if (!fatigueLow) {
+      return {
+        title: "Energy-Boosting Diet Plan",
+        breakfast: { meal: "Vegetable upma, banana, nuts", icon: "🍌" },
+        snacks: { meal: "Sprouts sundal, groundnuts", icon: "🌱" },
+        lunch: { meal: "Lemon rice, curd, vegetable poriyal", icon: "🍋" },
+        dinner: { meal: "Vegetable dosa, warm milk", icon: "🥛" },
+      };
+    } else if (hydrationLow) {
+      return {
+        title: "Hydration-Focused Diet Plan",
+        breakfast: { meal: "Tender coconut water, watermelon, idli", icon: "🥥" },
+        snacks: { meal: "Coconut water, cucumber slices, lemon water", icon: "🥒" },
+        lunch: { meal: "Curd rice, cucumber, rasam", icon: "🍶" },
+        dinner: { meal: "Vegetable soup, kanji, buttermilk", icon: "🥣" },
+      };
+    } else {
+      return {
+        title: "Balanced Wellness Diet Plan",
+        breakfast: { meal: "Idli, sambar, coconut chutney", icon: "🫕" },
+        snacks: { meal: "Fruit bowl, buttermilk", icon: "🍇" },
+        lunch: { meal: "Rice, dal, vegetable curry", icon: "🍛" },
+        dinner: { meal: "Chapati, vegetable kurma", icon: "🫓" },
+      };
+    }
+  };
+
+  // Hydration foods
+  const hydrationFoods = [
+    { name: "Tender Coconut Water", benefit: "Natural electrolytes", icon: "🥥" },
+    { name: "Watermelon", benefit: "92% water content", icon: "🍉" },
+    { name: "Cucumber", benefit: "Cooling & hydrating", icon: "🥒" },
+    { name: "Buttermilk", benefit: "Probiotics + hydration", icon: "🥛" },
+    { name: "Rasam", benefit: "Warm hydration + digestion", icon: "🍲" },
+    { name: "Lemon Water", benefit: "Vitamin C + fluids", icon: "🍋" },
+  ];
+
   // Dynamic content based on flag
   const nutritionContent = {
     green: {
@@ -111,6 +181,132 @@ const NextActions = () => {
       ],
       animation: "healing-sparkle",
     },
+  };
+
+  // Yoga pose SVG paths for vector-based illustrations
+  const yogaPoseSvg: Record<string, JSX.Element> = {
+    "Butterfly Pose": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="30" cy="12" r="6" fill="hsl(270, 50%, 40%)" />
+        <path d="M30 18 L30 32" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
+        <path d="M30 32 L18 42 Q10 48 5 42" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
+        <path d="M30 32 L42 42 Q50 48 55 42" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
+        <ellipse cx="16" cy="38" rx="8" ry="4" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="1.5" />
+        <ellipse cx="44" cy="38" rx="8" ry="4" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="1.5" />
+      </svg>
+    ),
+    "Cat-Cow Stretch": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="50" cy="25" r="5" fill="hsl(270, 50%, 40%)" />
+        <path d="M10 35 Q30 20 45 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
+        <path d="M15 35 L15 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M25 30 L25 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M35 32 L35 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M45 35 L45 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Child's Pose": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <ellipse cx="35" cy="35" rx="15" ry="10" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="2" />
+        <circle cx="20" cy="32" r="6" fill="hsl(270, 50%, 40%)" />
+        <path d="M10 45 L5 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M15 48 L12 58" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Gentle Stretches": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="30" cy="12" r="6" fill="hsl(270, 50%, 40%)" />
+        <path d="M30 18 L30 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 22 L15 15" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 22 L45 15" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 35 L20 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 35 L40 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Bridge Pose": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <path d="M10 45 Q30 15 50 45" stroke="hsl(270, 50%, 40%)" strokeWidth="3" fill="none" />
+        <circle cx="50" cy="42" r="5" fill="hsl(270, 50%, 40%)" />
+        <path d="M10 45 L5 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M20 32 L15 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Cobra Pose": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="45" cy="15" r="5" fill="hsl(270, 50%, 40%)" />
+        <path d="M10 45 Q20 45 30 40 Q40 30 45 20" stroke="hsl(270, 50%, 40%)" strokeWidth="3" fill="none" />
+        <path d="M40 25 L35 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M45 28 L50 38" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Seated Twist": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="30" cy="15" r="6" fill="hsl(270, 50%, 40%)" />
+        <path d="M30 21 L30 40" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 26 L45 20" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 26 L18 32" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 40 L20 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 40 L40 50 L50 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
+      </svg>
+    ),
+    "Legs Up Wall": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <rect x="48" y="5" width="4" height="50" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="1" />
+        <circle cx="25" cy="45" r="5" fill="hsl(270, 50%, 40%)" />
+        <path d="M25 40 L25 25" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M25 25 L48 10" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M25 25 L48 20" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Reclining Bound Angle": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="10" cy="30" r="5" fill="hsl(270, 50%, 40%)" />
+        <path d="M15 30 L45 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M45 30 L55 20 Q58 25 52 35 L45 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2" fill="hsl(270, 30%, 85%)" />
+        <path d="M45 30 L55 40 Q58 35 52 25 L45 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2" fill="hsl(270, 30%, 85%)" />
+      </svg>
+    ),
+    "Supine Twist": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="10" cy="25" r="5" fill="hsl(270, 50%, 40%)" />
+        <path d="M15 25 L35 25" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M35 25 L40 45" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M35 25 L30 45" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M25 25 L10 40" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M25 25 L40 15" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Wide-Legged Forward Bend": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="30" cy="48" r="5" fill="hsl(270, 50%, 40%)" />
+        <path d="M30 43 L30 25" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 25 L10 10" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 25 L50 10" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 35 L20 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 35 L40 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Supported Fish Pose": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <ellipse cx="30" cy="35" rx="20" ry="8" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="1.5" />
+        <circle cx="10" cy="28" r="5" fill="hsl(270, 50%, 40%)" />
+        <path d="M15 30 L25 32" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M35 30 L50 20" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M35 30 L50 25" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+      </svg>
+    ),
+    "Meditation Breathing": (
+      <svg viewBox="0 0 60 60" className="w-full h-full">
+        <circle cx="30" cy="15" r="6" fill="hsl(270, 50%, 40%)" />
+        <path d="M30 21 L30 38" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 38 L18 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 38 L42 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M18 52 L30 48 L42 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2" fill="none" />
+        <path d="M30 28 L20 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <path d="M30 28 L40 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+        <circle cx="30" cy="30" r="12" stroke="hsl(270, 40%, 70%)" strokeWidth="1" fill="none" opacity="0.5" />
+      </svg>
+    ),
   };
 
   const exerciseContent = {
@@ -179,11 +375,7 @@ const NextActions = () => {
     { name: "Dr. Meera Patel", hospital: "LifeCare Medical Center", distance: "3.8 km", phone: "+91 76543 21098", rating: 4.9, recommended: flag === "red" },
   ];
 
-  const faceScanResults = {
-    hydration: Math.floor(Math.random() * 30) + 55,
-    iron: flag === "red" ? "Low likelihood" : flag === "yellow" ? "Moderate" : "Normal",
-    fatigue: flag === "red" ? "High" : flag === "yellow" ? "Moderate" : "Low",
-  };
+  // Removed duplicate faceScanResults - now using useState above
 
   return (
     <div className="min-h-screen gradient-background relative overflow-hidden">
@@ -360,12 +552,12 @@ const NextActions = () => {
                       </GlassCard>
                       <GlassCard className="p-3 text-center" glowColor="pink">
                         <Zap className="w-6 h-6 mx-auto text-rose-500 mb-1" />
-                        <div className="text-lg font-bold text-rose-600">{faceScanResults.iron}</div>
+                        <div className="text-lg font-bold text-rose-600">{faceScanResults.iron}%</div>
                         <div className="text-xs text-muted-foreground">Iron Level</div>
                       </GlassCard>
                       <GlassCard className="p-3 text-center" glowColor="yellow">
                         <ThermometerSun className="w-6 h-6 mx-auto text-amber-500 mb-1" />
-                        <div className="text-lg font-bold text-amber-600">{faceScanResults.fatigue}</div>
+                        <div className="text-lg font-bold text-amber-600">{faceScanResults.fatigue}%</div>
                         <div className="text-xs text-muted-foreground">Fatigue</div>
                       </GlassCard>
                     </div>
@@ -374,20 +566,33 @@ const NextActions = () => {
               )}
             </GlassCard>
 
-            {/* Additional Nutrition Videos */}
+            {/* Additional Nutrition Videos - Now Clickable */}
             <div className="grid md:grid-cols-3 gap-4">
-              <GlassCard className="overflow-hidden" glowColor="pink">
+              <GlassCard 
+                className="overflow-hidden cursor-pointer hover:scale-105 transition-transform" 
+                glowColor="blue"
+                onClick={() => setShowHydrationGuide(!showHydrationGuide)}
+              >
                 <video src="/videos/hydration_plate.mp4" autoPlay loop muted playsInline className="w-full h-32 object-cover" />
                 <div className="p-3">
                   <h4 className="font-semibold text-sm">Hydration Guide</h4>
-                  <p className="text-xs text-muted-foreground">Stay hydrated throughout your cycle</p>
+                  <p className="text-xs text-muted-foreground">Tap to see hydration foods</p>
                 </div>
               </GlassCard>
-              <GlassCard className="overflow-hidden" glowColor="pink">
+              <GlassCard 
+                className={cn(
+                  "overflow-hidden cursor-pointer hover:scale-105 transition-transform",
+                  !faceScanComplete && "opacity-50"
+                )}
+                glowColor="pink"
+                onClick={() => faceScanComplete && setShowDailyDiet(!showDailyDiet)}
+              >
                 <video src="/videos/daily_diet_plate.mp4" autoPlay loop muted playsInline className="w-full h-32 object-cover" />
                 <div className="p-3">
                   <h4 className="font-semibold text-sm">Daily Diet Planner</h4>
-                  <p className="text-xs text-muted-foreground">Personalized meal suggestions</p>
+                  <p className="text-xs text-muted-foreground">
+                    {faceScanComplete ? "Tap for personalized meals" : "Complete face scan first"}
+                  </p>
                 </div>
               </GlassCard>
               <GlassCard className="overflow-hidden" glowColor="pink">
@@ -398,6 +603,70 @@ const NextActions = () => {
                 </div>
               </GlassCard>
             </div>
+
+            {/* Hydration Guide Popup */}
+            {showHydrationGuide && (
+              <GlassCard className="p-6 animate-fade-in-up" glowColor="blue">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-display text-lg font-bold flex items-center gap-2">
+                    <Droplets className="w-5 h-5 text-blue-500" />
+                    Hydration Foods Guide
+                  </h3>
+                  <button 
+                    onClick={() => setShowHydrationGuide(false)}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {hydrationFoods.map((food, i) => (
+                    <GlassCard key={i} className="p-3 text-center" glowColor="blue">
+                      <span className="text-2xl">{food.icon}</span>
+                      <h4 className="font-semibold text-sm mt-1">{food.name}</h4>
+                      <p className="text-xs text-muted-foreground">{food.benefit}</p>
+                    </GlassCard>
+                  ))}
+                </div>
+              </GlassCard>
+            )}
+
+            {/* Daily Diet Planner Popup */}
+            {showDailyDiet && faceScanComplete && (
+              <GlassCard className="p-6 animate-fade-in-up" glowColor="pink">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-display text-lg font-bold flex items-center gap-2">
+                    <ChefHat className="w-5 h-5 text-primary" />
+                    {getMealPlan().title}
+                  </h3>
+                  <button 
+                    onClick={() => setShowDailyDiet(false)}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Based on: Hydration {faceScanResults.hydration}% | Iron {faceScanResults.iron}% | Fatigue {faceScanResults.fatigue}%
+                </p>
+                <div className="space-y-3">
+                  {[
+                    { time: "Breakfast", ...getMealPlan().breakfast },
+                    { time: "Snacks", ...getMealPlan().snacks },
+                    { time: "Lunch", ...getMealPlan().lunch },
+                    { time: "Dinner", ...getMealPlan().dinner },
+                  ].map((meal, i) => (
+                    <GlassCard key={i} className="p-4 flex items-center gap-4" glowColor="pink">
+                      <span className="text-3xl">{meal.icon}</span>
+                      <div>
+                        <h4 className="font-semibold text-primary">{meal.time}</h4>
+                        <p className="text-sm text-foreground">{meal.meal}</p>
+                      </div>
+                    </GlassCard>
+                  ))}
+                </div>
+              </GlassCard>
+            )}
           </TabsContent>
 
           {/* EXERCISES TAB */}
@@ -417,24 +686,28 @@ const NextActions = () => {
                     className="p-4 flex items-center gap-4"
                     glowColor="pink"
                   >
-                    {/* Animated Figure Placeholder */}
-                    <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-rose-light to-coral/30 flex items-center justify-center relative overflow-hidden">
-                      <div className="absolute inset-0 animate-pulse bg-gradient-to-t from-primary/20 to-transparent" />
-                      <svg viewBox="0 0 50 50" className="w-10 h-10 animate-float">
-                        <circle cx="25" cy="12" r="6" fill="hsl(345, 65%, 65%)" />
-                        <line x1="25" y1="18" x2="25" y2="32" stroke="hsl(345, 65%, 65%)" strokeWidth="2" />
-                        <line x1="25" y1="22" x2="15" y2="28" stroke="hsl(345, 65%, 65%)" strokeWidth="2" />
-                        <line x1="25" y1="22" x2="35" y2="28" stroke="hsl(345, 65%, 65%)" strokeWidth="2" />
-                        <line x1="25" y1="32" x2="18" y2="42" stroke="hsl(345, 65%, 65%)" strokeWidth="2" />
-                        <line x1="25" y1="32" x2="32" y2="42" stroke="hsl(345, 65%, 65%)" strokeWidth="2" />
-                      </svg>
+                    {/* Vector Yoga Pose Illustration */}
+                    <div className="w-20 h-20 rounded-xl bg-gradient-to-br from-violet-100 to-purple-50 border-2 border-violet-300 flex items-center justify-center relative overflow-hidden shadow-lg">
+                      <div className="absolute inset-0 bg-gradient-to-t from-violet-200/30 to-transparent" />
+                      <div className="w-14 h-14">
+                        {yogaPoseSvg[pose.name] || (
+                          <svg viewBox="0 0 60 60" className="w-full h-full">
+                            <circle cx="30" cy="15" r="6" fill="hsl(270, 50%, 40%)" />
+                            <path d="M30 21 L30 38" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+                            <path d="M30 28 L20 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+                            <path d="M30 28 L40 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+                            <path d="M30 38 L20 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+                            <path d="M30 38 L40 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
+                          </svg>
+                        )}
+                      </div>
                     </div>
                     <div className="flex-1">
                       <h4 className="font-semibold text-foreground">{pose.name}</h4>
                       <p className="text-sm text-muted-foreground">{pose.benefits}</p>
                     </div>
                     <div className="text-right">
-                      <span className="text-sm font-medium text-primary">{pose.duration}</span>
+                      <span className="text-sm font-medium text-primary bg-primary/10 px-3 py-1 rounded-full">{pose.duration}</span>
                     </div>
                   </GlassCard>
                 ))}
