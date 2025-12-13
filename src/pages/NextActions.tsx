@@ -21,7 +21,10 @@ import {
   MessageCircle,
   Activity,
   Zap,
-  ThermometerSun
+  ThermometerSun,
+  Sparkles,
+  Utensils,
+  Play
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -32,6 +35,35 @@ import ParticleBackground from "@/components/ParticleBackground";
 import GlassCard from "@/components/GlassCard";
 
 type FlagType = "green" | "yellow" | "red";
+type CyclePhase = "period" | "follicular" | "ovulation" | "luteal";
+
+// South Indian food items for Build Your Plate
+const foodItems = {
+  energy: [
+    { name: "Ragi Dosa", icon: "🫓", nutrients: { iron: 15, energy: 25, hydration: 5 } },
+    { name: "Banana", icon: "🍌", nutrients: { iron: 5, energy: 20, hydration: 10 } },
+    { name: "Jaggery", icon: "🍯", nutrients: { iron: 20, energy: 30, hydration: 0 } },
+    { name: "Upma", icon: "🍚", nutrients: { iron: 10, energy: 25, hydration: 5 } },
+  ],
+  iron: [
+    { name: "Spinach", icon: "🥬", nutrients: { iron: 30, energy: 10, hydration: 15 } },
+    { name: "Beetroot", icon: "🫒", nutrients: { iron: 25, energy: 15, hydration: 20 } },
+    { name: "Dates", icon: "🌴", nutrients: { iron: 35, energy: 20, hydration: 5 } },
+    { name: "Ragi Mudde", icon: "🍙", nutrients: { iron: 25, energy: 20, hydration: 5 } },
+  ],
+  hormone: [
+    { name: "Flaxseeds", icon: "🌾", nutrients: { iron: 10, energy: 15, hydration: 5 } },
+    { name: "Avocado", icon: "🥑", nutrients: { iron: 5, energy: 20, hydration: 15 } },
+    { name: "Sesame", icon: "🫘", nutrients: { iron: 20, energy: 15, hydration: 5 } },
+    { name: "Coconut", icon: "🥥", nutrients: { iron: 5, energy: 20, hydration: 25 } },
+  ],
+  hydration: [
+    { name: "Watermelon", icon: "🍉", nutrients: { iron: 0, energy: 10, hydration: 35 } },
+    { name: "Cucumber", icon: "🥒", nutrients: { iron: 0, energy: 5, hydration: 30 } },
+    { name: "Buttermilk", icon: "🥛", nutrients: { iron: 5, energy: 10, hydration: 30 } },
+    { name: "Coconut Water", icon: "🧃", nutrients: { iron: 0, energy: 15, hydration: 35 } },
+  ],
+};
 
 const NextActions = () => {
   const location = useLocation();
@@ -42,6 +74,12 @@ const NextActions = () => {
   const [faceScanComplete, setFaceScanComplete] = useState(false);
   const [showHydrationGuide, setShowHydrationGuide] = useState(false);
   const [showDailyDiet, setShowDailyDiet] = useState(false);
+  const [showBuildPlate, setShowBuildPlate] = useState(false);
+  const [cyclePhase, setCyclePhase] = useState<CyclePhase>("follicular");
+  const [plateItems, setPlateItems] = useState<Array<{ name: string; icon: string; zone: string }>>([]);
+  const [nutritionMeters, setNutritionMeters] = useState({ iron: 0, energy: 0, hydration: 0 });
+  const [plateScore, setPlateScore] = useState(0);
+  const [showPlateGlow, setShowPlateGlow] = useState(false);
 
   // Get flag from navigation state or default to yellow
   const flag: FlagType = location.state?.flag || "yellow";
@@ -56,6 +94,13 @@ const NextActions = () => {
     green: "Mild PMS",
     yellow: "Moderate PMS / Mild PCOS",
     red: "Strong PCOS Markers",
+  };
+
+  // Yoga images based on flag
+  const yogaImages = {
+    green: "/images/greenflag-yoga.png",
+    yellow: "/images/yellowflag-yoga.png",
+    red: "/images/redflag-yoga.png",
   };
 
   // Face scan animation
@@ -97,6 +142,116 @@ const NextActions = () => {
       });
     }
   }, [faceScanComplete, flag]);
+
+  // Calculate plate score and check for glow
+  useEffect(() => {
+    const totalNutrients = nutritionMeters.iron + nutritionMeters.energy + nutritionMeters.hydration;
+    const maxPossible = 300;
+    const score = Math.min(100, Math.round((totalNutrients / maxPossible) * 100));
+    setPlateScore(score);
+    
+    if (score >= 75 && !showPlateGlow) {
+      setShowPlateGlow(true);
+      toast.success("🌟 Perfectly balanced plate!");
+    } else if (score < 75) {
+      setShowPlateGlow(false);
+    }
+  }, [nutritionMeters]);
+
+  // Add food to plate
+  const addToPlate = (food: { name: string; icon: string; nutrients: { iron: number; energy: number; hydration: number } }, zone: string) => {
+    if (plateItems.length >= 8) {
+      toast.warning("Plate is full! Remove some items first.");
+      return;
+    }
+    
+    setPlateItems([...plateItems, { name: food.name, icon: food.icon, zone }]);
+    setNutritionMeters({
+      iron: Math.min(100, nutritionMeters.iron + food.nutrients.iron),
+      energy: Math.min(100, nutritionMeters.energy + food.nutrients.energy),
+      hydration: Math.min(100, nutritionMeters.hydration + food.nutrients.hydration),
+    });
+  };
+
+  // Remove food from plate
+  const removeFromPlate = (index: number) => {
+    const item = plateItems[index];
+    const allFoods = [...foodItems.energy, ...foodItems.iron, ...foodItems.hormone, ...foodItems.hydration];
+    const foodData = allFoods.find(f => f.name === item.name);
+    
+    if (foodData) {
+      setNutritionMeters({
+        iron: Math.max(0, nutritionMeters.iron - foodData.nutrients.iron),
+        energy: Math.max(0, nutritionMeters.energy - foodData.nutrients.energy),
+        hydration: Math.max(0, nutritionMeters.hydration - foodData.nutrients.hydration),
+      });
+    }
+    
+    setPlateItems(plateItems.filter((_, i) => i !== index));
+  };
+
+  // AI Build Plate function
+  const aiBuildPlate = (mealType: string) => {
+    setPlateItems([]);
+    setNutritionMeters({ iron: 0, energy: 0, hydration: 0 });
+    
+    let selectedFoods: Array<{ name: string; icon: string; nutrients: { iron: number; energy: number; hydration: number }; zone: string }> = [];
+    
+    if (flag === "red") {
+      // PCOS - focus on low GI, high fiber
+      selectedFoods = [
+        { ...foodItems.iron[0], zone: "iron" },
+        { ...foodItems.iron[2], zone: "iron" },
+        { ...foodItems.hydration[1], zone: "hydration" },
+        { ...foodItems.hormone[0], zone: "hormone" },
+      ];
+    } else if (flag === "yellow") {
+      // Hormone balance
+      selectedFoods = [
+        { ...foodItems.hormone[0], zone: "hormone" },
+        { ...foodItems.hormone[2], zone: "hormone" },
+        { ...foodItems.energy[0], zone: "energy" },
+        { ...foodItems.hydration[2], zone: "hydration" },
+      ];
+    } else {
+      // PMS relief
+      selectedFoods = [
+        { ...foodItems.energy[1], zone: "energy" },
+        { ...foodItems.hydration[0], zone: "hydration" },
+        { ...foodItems.iron[1], zone: "iron" },
+        { ...foodItems.hormone[3], zone: "hormone" },
+      ];
+    }
+    
+    let newPlateItems: Array<{ name: string; icon: string; zone: string }> = [];
+    let newNutrients = { iron: 0, energy: 0, hydration: 0 };
+    
+    selectedFoods.forEach(food => {
+      newPlateItems.push({ name: food.name, icon: food.icon, zone: food.zone });
+      newNutrients.iron += food.nutrients.iron;
+      newNutrients.energy += food.nutrients.energy;
+      newNutrients.hydration += food.nutrients.hydration;
+    });
+    
+    setPlateItems(newPlateItems);
+    setNutritionMeters({
+      iron: Math.min(100, newNutrients.iron),
+      energy: Math.min(100, newNutrients.energy),
+      hydration: Math.min(100, newNutrients.hydration),
+    });
+    
+    toast.success(`AI built your ${mealType} plate for ${flag === "red" ? "PCOS support" : flag === "yellow" ? "hormone balance" : "PMS relief"}!`);
+  };
+
+  // Get plate score tags
+  const getPlateScoreTags = () => {
+    const tags = [];
+    if (nutritionMeters.iron >= 50) tags.push("Iron supportive");
+    if (nutritionMeters.hydration >= 50) tags.push("Hydration friendly");
+    if (nutritionMeters.energy >= 50) tags.push("Energy boosting");
+    if (flag === "red" && plateScore >= 60) tags.push("PCOS friendly");
+    return tags;
+  };
 
   // Dynamic meal plans based on scan results
   const getMealPlan = () => {
@@ -183,132 +338,6 @@ const NextActions = () => {
     },
   };
 
-  // Yoga pose SVG paths for vector-based illustrations
-  const yogaPoseSvg: Record<string, JSX.Element> = {
-    "Butterfly Pose": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="30" cy="12" r="6" fill="hsl(270, 50%, 40%)" />
-        <path d="M30 18 L30 32" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
-        <path d="M30 32 L18 42 Q10 48 5 42" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
-        <path d="M30 32 L42 42 Q50 48 55 42" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
-        <ellipse cx="16" cy="38" rx="8" ry="4" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="1.5" />
-        <ellipse cx="44" cy="38" rx="8" ry="4" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="1.5" />
-      </svg>
-    ),
-    "Cat-Cow Stretch": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="50" cy="25" r="5" fill="hsl(270, 50%, 40%)" />
-        <path d="M10 35 Q30 20 45 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
-        <path d="M15 35 L15 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M25 30 L25 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M35 32 L35 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M45 35 L45 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Child's Pose": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <ellipse cx="35" cy="35" rx="15" ry="10" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="2" />
-        <circle cx="20" cy="32" r="6" fill="hsl(270, 50%, 40%)" />
-        <path d="M10 45 L5 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M15 48 L12 58" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Gentle Stretches": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="30" cy="12" r="6" fill="hsl(270, 50%, 40%)" />
-        <path d="M30 18 L30 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 22 L15 15" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 22 L45 15" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 35 L20 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 35 L40 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Bridge Pose": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <path d="M10 45 Q30 15 50 45" stroke="hsl(270, 50%, 40%)" strokeWidth="3" fill="none" />
-        <circle cx="50" cy="42" r="5" fill="hsl(270, 50%, 40%)" />
-        <path d="M10 45 L5 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M20 32 L15 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Cobra Pose": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="45" cy="15" r="5" fill="hsl(270, 50%, 40%)" />
-        <path d="M10 45 Q20 45 30 40 Q40 30 45 20" stroke="hsl(270, 50%, 40%)" strokeWidth="3" fill="none" />
-        <path d="M40 25 L35 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M45 28 L50 38" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Seated Twist": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="30" cy="15" r="6" fill="hsl(270, 50%, 40%)" />
-        <path d="M30 21 L30 40" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 26 L45 20" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 26 L18 32" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 40 L20 55" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 40 L40 50 L50 50" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" fill="none" />
-      </svg>
-    ),
-    "Legs Up Wall": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <rect x="48" y="5" width="4" height="50" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="1" />
-        <circle cx="25" cy="45" r="5" fill="hsl(270, 50%, 40%)" />
-        <path d="M25 40 L25 25" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M25 25 L48 10" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M25 25 L48 20" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Reclining Bound Angle": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="10" cy="30" r="5" fill="hsl(270, 50%, 40%)" />
-        <path d="M15 30 L45 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M45 30 L55 20 Q58 25 52 35 L45 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2" fill="hsl(270, 30%, 85%)" />
-        <path d="M45 30 L55 40 Q58 35 52 25 L45 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2" fill="hsl(270, 30%, 85%)" />
-      </svg>
-    ),
-    "Supine Twist": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="10" cy="25" r="5" fill="hsl(270, 50%, 40%)" />
-        <path d="M15 25 L35 25" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M35 25 L40 45" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M35 25 L30 45" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M25 25 L10 40" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M25 25 L40 15" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Wide-Legged Forward Bend": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="30" cy="48" r="5" fill="hsl(270, 50%, 40%)" />
-        <path d="M30 43 L30 25" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 25 L10 10" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 25 L50 10" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 35 L20 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 35 L40 30" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Supported Fish Pose": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <ellipse cx="30" cy="35" rx="20" ry="8" fill="hsl(270, 30%, 85%)" stroke="hsl(270, 50%, 40%)" strokeWidth="1.5" />
-        <circle cx="10" cy="28" r="5" fill="hsl(270, 50%, 40%)" />
-        <path d="M15 30 L25 32" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M35 30 L50 20" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M35 30 L50 25" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-      </svg>
-    ),
-    "Meditation Breathing": (
-      <svg viewBox="0 0 60 60" className="w-full h-full">
-        <circle cx="30" cy="15" r="6" fill="hsl(270, 50%, 40%)" />
-        <path d="M30 21 L30 38" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 38 L18 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 38 L42 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M18 52 L30 48 L42 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2" fill="none" />
-        <path d="M30 28 L20 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <path d="M30 28 L40 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-        <circle cx="30" cy="30" r="12" stroke="hsl(270, 40%, 70%)" strokeWidth="1" fill="none" opacity="0.5" />
-      </svg>
-    ),
-  };
-
   const exerciseContent = {
     green: {
       title: "Gentle PMS Relief Yoga",
@@ -374,8 +403,6 @@ const NextActions = () => {
     { name: "Dr. Anita Verma", hospital: "Care & Cure Clinic", distance: "2.5 km", phone: "+91 87654 32109", rating: 4.6, recommended: false },
     { name: "Dr. Meera Patel", hospital: "LifeCare Medical Center", distance: "3.8 km", phone: "+91 76543 21098", rating: 4.9, recommended: flag === "red" },
   ];
-
-  // Removed duplicate faceScanResults - now using useState above
 
   return (
     <div className="min-h-screen gradient-background relative overflow-hidden">
@@ -595,7 +622,11 @@ const NextActions = () => {
                   </p>
                 </div>
               </GlassCard>
-              <GlassCard className="overflow-hidden" glowColor="pink">
+              <GlassCard 
+                className="overflow-hidden cursor-pointer hover:scale-105 transition-transform" 
+                glowColor="pink"
+                onClick={() => setShowBuildPlate(!showBuildPlate)}
+              >
                 <video src="/videos/build_plate.mp4" autoPlay loop muted playsInline className="w-full h-32 object-cover" />
                 <div className="p-3">
                   <h4 className="font-semibold text-sm">Build Your Plate</h4>
@@ -667,6 +698,182 @@ const NextActions = () => {
                 </div>
               </GlassCard>
             )}
+
+            {/* Build Your Plate Interactive Feature */}
+            {showBuildPlate && (
+              <GlassCard className="p-6 animate-fade-in-up" glowColor="pink">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-display text-lg font-bold flex items-center gap-2">
+                    <Utensils className="w-5 h-5 text-primary" />
+                    Build Your Plate
+                  </h3>
+                  <button 
+                    onClick={() => setShowBuildPlate(false)}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {/* Cycle Phase Toggle */}
+                <div className="flex flex-wrap gap-2 mb-6">
+                  {(["period", "follicular", "ovulation", "luteal"] as CyclePhase[]).map((phase) => (
+                    <button
+                      key={phase}
+                      onClick={() => setCyclePhase(phase)}
+                      className={cn(
+                        "px-4 py-2 rounded-full text-sm font-medium transition-all",
+                        cyclePhase === phase
+                          ? "bg-gradient-to-r from-rose-medium to-coral text-white shadow-lg"
+                          : "bg-white/60 text-foreground hover:bg-white/80"
+                      )}
+                    >
+                      {phase.charAt(0).toUpperCase() + phase.slice(1)}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-6">
+                  {/* Interactive Plate */}
+                  <div className="relative">
+                    <div className={cn(
+                      "w-64 h-64 mx-auto rounded-full border-4 border-rose-medium/30 relative transition-all duration-500",
+                      showPlateGlow && "shadow-[0_0_40px_hsl(340,70%,60%,0.5)] animate-pulse"
+                    )}>
+                      {/* Plate zones */}
+                      <div className="absolute inset-2 rounded-full overflow-hidden">
+                        {/* Energy Zone - Top Left */}
+                        <div className="absolute top-0 left-0 w-1/2 h-1/2 bg-gradient-to-br from-amber-100 to-amber-200/50 flex items-center justify-center border-r border-b border-white/50">
+                          <span className="text-xs font-medium text-amber-700">Energy</span>
+                        </div>
+                        {/* Iron Zone - Top Right */}
+                        <div className="absolute top-0 right-0 w-1/2 h-1/2 bg-gradient-to-bl from-rose-100 to-rose-200/50 flex items-center justify-center border-b border-white/50">
+                          <span className="text-xs font-medium text-rose-700">Iron</span>
+                        </div>
+                        {/* Hormone Zone - Bottom Left */}
+                        <div className="absolute bottom-0 left-0 w-1/2 h-1/2 bg-gradient-to-tr from-purple-100 to-purple-200/50 flex items-center justify-center border-r border-white/50">
+                          <span className="text-xs font-medium text-purple-700">Hormone</span>
+                        </div>
+                        {/* Hydration Zone - Bottom Right */}
+                        <div className="absolute bottom-0 right-0 w-1/2 h-1/2 bg-gradient-to-tl from-blue-100 to-blue-200/50 flex items-center justify-center">
+                          <span className="text-xs font-medium text-blue-700">Hydration</span>
+                        </div>
+                      </div>
+
+                      {/* Food items on plate */}
+                      {plateItems.map((item, i) => (
+                        <div
+                          key={i}
+                          onClick={() => removeFromPlate(i)}
+                          className={cn(
+                            "absolute text-2xl cursor-pointer hover:scale-125 transition-transform animate-fade-in",
+                            "hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]"
+                          )}
+                          style={{
+                            left: `${30 + (i % 4) * 25}%`,
+                            top: `${25 + Math.floor(i / 4) * 30}%`,
+                          }}
+                          title="Click to remove"
+                        >
+                          {item.icon}
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Plate Score */}
+                    <div className="text-center mt-4">
+                      <div className="text-3xl font-bold text-primary">{plateScore}</div>
+                      <div className="text-sm text-muted-foreground">Plate Score</div>
+                      <div className="flex flex-wrap gap-1 justify-center mt-2">
+                        {getPlateScoreTags().map((tag, i) => (
+                          <span key={i} className="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Nutrition Meters & Food Selection */}
+                  <div className="space-y-4">
+                    {/* Nutrition Meters */}
+                    <div className="space-y-3">
+                      <div>
+                        <div className="flex justify-between text-sm mb-1">
+                          <span className="text-rose-600 font-medium">Iron</span>
+                          <span>{nutritionMeters.iron}%</span>
+                        </div>
+                        <div className="h-3 bg-rose-100 rounded-full overflow-hidden">
+                          <div 
+                            className="h-full bg-gradient-to-r from-rose-400 to-rose-600 transition-all duration-500 rounded-full"
+                            style={{ width: `${nutritionMeters.iron}%`, boxShadow: nutritionMeters.iron > 50 ? "0 0 10px hsl(340, 70%, 50%)" : "none" }}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-sm mb-1">
+                          <span className="text-amber-600 font-medium">Energy</span>
+                          <span>{nutritionMeters.energy}%</span>
+                        </div>
+                        <div className="h-3 bg-amber-100 rounded-full overflow-hidden">
+                          <div 
+                            className="h-full bg-gradient-to-r from-amber-400 to-amber-600 transition-all duration-500 rounded-full"
+                            style={{ width: `${nutritionMeters.energy}%`, boxShadow: nutritionMeters.energy > 50 ? "0 0 10px hsl(40, 90%, 50%)" : "none" }}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-sm mb-1">
+                          <span className="text-blue-600 font-medium">Hydration</span>
+                          <span>{nutritionMeters.hydration}%</span>
+                        </div>
+                        <div className="h-3 bg-blue-100 rounded-full overflow-hidden">
+                          <div 
+                            className="h-full bg-gradient-to-r from-blue-400 to-cyan-500 transition-all duration-500 rounded-full"
+                            style={{ width: `${nutritionMeters.hydration}%`, boxShadow: nutritionMeters.hydration > 50 ? "0 0 10px hsl(200, 80%, 50%)" : "none" }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Food Items to Add */}
+                    <div className="space-y-2">
+                      <h4 className="font-semibold text-sm">Tap foods to add:</h4>
+                      <div className="grid grid-cols-4 gap-2">
+                        {Object.entries(foodItems).map(([zone, foods]) =>
+                          foods.slice(0, 2).map((food, i) => (
+                            <button
+                              key={`${zone}-${i}`}
+                              onClick={() => addToPlate(food, zone)}
+                              className="p-2 rounded-xl bg-white/60 hover:bg-white/90 hover:scale-110 transition-all text-center"
+                              title={food.name}
+                            >
+                              <span className="text-xl">{food.icon}</span>
+                              <p className="text-xs truncate">{food.name}</p>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* AI Build Buttons */}
+                    <div className="grid grid-cols-3 gap-2">
+                      {["Breakfast", "Lunch", "Dinner"].map((meal) => (
+                        <Button
+                          key={meal}
+                          onClick={() => aiBuildPlate(meal)}
+                          size="sm"
+                          className="bg-gradient-to-r from-violet-400 to-purple-500 text-white text-xs"
+                        >
+                          <Sparkles className="w-3 h-3 mr-1" />
+                          AI {meal}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </GlassCard>
+            )}
           </TabsContent>
 
           {/* EXERCISES TAB */}
@@ -678,7 +885,25 @@ const NextActions = () => {
               </h2>
               <h3 className="text-lg text-muted-foreground mb-6">{exerciseContent[flag].title}</h3>
 
-              {/* Yoga Poses Grid */}
+              {/* Dynamic Yoga Image based on Flag */}
+              <div className="relative rounded-2xl overflow-hidden mb-6 shadow-lg">
+                <img 
+                  src={yogaImages[flag]}
+                  alt={`${flag} flag yoga poses`}
+                  className="w-full h-auto object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+                <div className={cn(
+                  "absolute bottom-4 left-4 px-3 py-1 rounded-full text-white font-medium text-sm",
+                  flag === "green" && "bg-green-500",
+                  flag === "yellow" && "bg-yellow-500",
+                  flag === "red" && "bg-red-500"
+                )}>
+                  {exerciseContent[flag].title}
+                </div>
+              </div>
+
+              {/* Yoga Poses List */}
               <div className="grid gap-4">
                 {exerciseContent[flag].poses.map((pose, i) => (
                   <GlassCard 
@@ -686,21 +911,8 @@ const NextActions = () => {
                     className="p-4 flex items-center gap-4"
                     glowColor="pink"
                   >
-                    {/* Vector Yoga Pose Illustration */}
-                    <div className="w-20 h-20 rounded-xl bg-gradient-to-br from-violet-100 to-purple-50 border-2 border-violet-300 flex items-center justify-center relative overflow-hidden shadow-lg">
-                      <div className="absolute inset-0 bg-gradient-to-t from-violet-200/30 to-transparent" />
-                      <div className="w-14 h-14">
-                        {yogaPoseSvg[pose.name] || (
-                          <svg viewBox="0 0 60 60" className="w-full h-full">
-                            <circle cx="30" cy="15" r="6" fill="hsl(270, 50%, 40%)" />
-                            <path d="M30 21 L30 38" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-                            <path d="M30 28 L20 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-                            <path d="M30 28 L40 35" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-                            <path d="M30 38 L20 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-                            <path d="M30 38 L40 52" stroke="hsl(270, 50%, 40%)" strokeWidth="2.5" />
-                          </svg>
-                        )}
-                      </div>
+                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-100 to-purple-50 border-2 border-violet-300 flex items-center justify-center">
+                      <Activity className="w-6 h-6 text-violet-600" />
                     </div>
                     <div className="flex-1">
                       <h4 className="font-semibold text-foreground">{pose.name}</h4>
@@ -747,6 +959,26 @@ const NextActions = () => {
                   <p className="text-sm text-muted-foreground mt-2">Improving pelvic circulation</p>
                 </div>
               )}
+            </GlassCard>
+
+            {/* Tutorial Video Section */}
+            <GlassCard className="p-6" glowColor="blue">
+              <h3 className="font-display text-lg font-bold mb-4 flex items-center gap-2">
+                <Play className="w-5 h-5 text-blue-500" />
+                Yoga Guide Tutorial
+              </h3>
+              <div className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-blue-50 to-purple-50">
+                <video 
+                  src="/videos/tutorial.mp4"
+                  controls
+                  playsInline
+                  className="w-full h-auto"
+                  poster=""
+                />
+              </div>
+              <p className="text-sm text-muted-foreground mt-3 text-center">
+                Watch this guide to learn proper form and breathing techniques for all poses
+              </p>
             </GlassCard>
           </TabsContent>
 
