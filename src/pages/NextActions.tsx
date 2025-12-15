@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { 
   Apple, 
@@ -24,7 +24,9 @@ import {
   ThermometerSun,
   Sparkles,
   Utensils,
-  Play
+  Play,
+  Camera,
+  Video
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -37,31 +39,63 @@ import GlassCard from "@/components/GlassCard";
 type FlagType = "green" | "yellow" | "red";
 type CyclePhase = "period" | "follicular" | "ovulation" | "luteal";
 
-// South Indian food items for Build Your Plate
+// South Indian food items for Build Your Plate - Expanded list
 const foodItems = {
   energy: [
     { name: "Ragi Dosa", icon: "🫓", nutrients: { iron: 15, energy: 25, hydration: 5 } },
     { name: "Banana", icon: "🍌", nutrients: { iron: 5, energy: 20, hydration: 10 } },
     { name: "Jaggery", icon: "🍯", nutrients: { iron: 20, energy: 30, hydration: 0 } },
     { name: "Upma", icon: "🍚", nutrients: { iron: 10, energy: 25, hydration: 5 } },
+    { name: "Idli", icon: "🥟", nutrients: { iron: 8, energy: 20, hydration: 10 } },
+    { name: "Pongal", icon: "🍲", nutrients: { iron: 12, energy: 28, hydration: 8 } },
+    { name: "Puttu", icon: "🧁", nutrients: { iron: 10, energy: 22, hydration: 5 } },
+    { name: "Appam", icon: "🥞", nutrients: { iron: 6, energy: 18, hydration: 8 } },
+    { name: "Dosa", icon: "🫓", nutrients: { iron: 8, energy: 22, hydration: 5 } },
+    { name: "Pesarattu", icon: "🥙", nutrients: { iron: 15, energy: 24, hydration: 6 } },
+    { name: "Poha", icon: "🍚", nutrients: { iron: 12, energy: 20, hydration: 5 } },
+    { name: "Lemon Rice", icon: "🍋", nutrients: { iron: 5, energy: 22, hydration: 8 } },
   ],
   iron: [
     { name: "Spinach", icon: "🥬", nutrients: { iron: 30, energy: 10, hydration: 15 } },
     { name: "Beetroot", icon: "🫒", nutrients: { iron: 25, energy: 15, hydration: 20 } },
     { name: "Dates", icon: "🌴", nutrients: { iron: 35, energy: 20, hydration: 5 } },
     { name: "Ragi Mudde", icon: "🍙", nutrients: { iron: 25, energy: 20, hydration: 5 } },
+    { name: "Drumstick", icon: "🥢", nutrients: { iron: 28, energy: 12, hydration: 10 } },
+    { name: "Sundal", icon: "🫛", nutrients: { iron: 22, energy: 18, hydration: 8 } },
+    { name: "Moringa", icon: "🌿", nutrients: { iron: 35, energy: 8, hydration: 12 } },
+    { name: "Amaranth", icon: "🌾", nutrients: { iron: 30, energy: 15, hydration: 10 } },
+    { name: "Black Chana", icon: "🫘", nutrients: { iron: 26, energy: 20, hydration: 5 } },
+    { name: "Peanuts", icon: "🥜", nutrients: { iron: 20, energy: 22, hydration: 3 } },
+    { name: "Dry Dates", icon: "🌰", nutrients: { iron: 32, energy: 25, hydration: 2 } },
+    { name: "Sesame Chutney", icon: "🥣", nutrients: { iron: 24, energy: 15, hydration: 5 } },
   ],
   hormone: [
     { name: "Flaxseeds", icon: "🌾", nutrients: { iron: 10, energy: 15, hydration: 5 } },
     { name: "Avocado", icon: "🥑", nutrients: { iron: 5, energy: 20, hydration: 15 } },
     { name: "Sesame", icon: "🫘", nutrients: { iron: 20, energy: 15, hydration: 5 } },
     { name: "Coconut", icon: "🥥", nutrients: { iron: 5, energy: 20, hydration: 25 } },
+    { name: "Ghee", icon: "🧈", nutrients: { iron: 2, energy: 25, hydration: 0 } },
+    { name: "Turmeric Milk", icon: "🥛", nutrients: { iron: 8, energy: 15, hydration: 20 } },
+    { name: "Curry Leaves", icon: "🌿", nutrients: { iron: 12, energy: 5, hydration: 10 } },
+    { name: "Fenugreek", icon: "🌱", nutrients: { iron: 18, energy: 10, hydration: 8 } },
+    { name: "Curd", icon: "🍶", nutrients: { iron: 3, energy: 12, hydration: 22 } },
+    { name: "Paneer", icon: "🧀", nutrients: { iron: 6, energy: 18, hydration: 8 } },
+    { name: "Sprouts", icon: "🌱", nutrients: { iron: 15, energy: 16, hydration: 12 } },
+    { name: "Ashwagandha", icon: "🍵", nutrients: { iron: 10, energy: 12, hydration: 5 } },
   ],
   hydration: [
     { name: "Watermelon", icon: "🍉", nutrients: { iron: 0, energy: 10, hydration: 35 } },
     { name: "Cucumber", icon: "🥒", nutrients: { iron: 0, energy: 5, hydration: 30 } },
     { name: "Buttermilk", icon: "🥛", nutrients: { iron: 5, energy: 10, hydration: 30 } },
     { name: "Coconut Water", icon: "🧃", nutrients: { iron: 0, energy: 15, hydration: 35 } },
+    { name: "Rasam", icon: "🍲", nutrients: { iron: 5, energy: 8, hydration: 28 } },
+    { name: "Sambar", icon: "🥘", nutrients: { iron: 10, energy: 15, hydration: 22 } },
+    { name: "Curd Rice", icon: "🍚", nutrients: { iron: 3, energy: 18, hydration: 25 } },
+    { name: "Kanji", icon: "🥣", nutrients: { iron: 2, energy: 12, hydration: 30 } },
+    { name: "Nannari Sherbet", icon: "🥤", nutrients: { iron: 1, energy: 15, hydration: 32 } },
+    { name: "Tender Coconut", icon: "🥥", nutrients: { iron: 1, energy: 12, hydration: 35 } },
+    { name: "Mango Lassi", icon: "🥭", nutrients: { iron: 2, energy: 18, hydration: 28 } },
+    { name: "Rose Milk", icon: "🌹", nutrients: { iron: 1, energy: 15, hydration: 26 } },
   ],
 };
 
@@ -70,8 +104,10 @@ const NextActions = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("nutrition");
   const [showFaceScan, setShowFaceScan] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
   const [faceScanProgress, setFaceScanProgress] = useState(0);
   const [faceScanComplete, setFaceScanComplete] = useState(false);
+  const [countdown, setCountdown] = useState(10);
   const [showHydrationGuide, setShowHydrationGuide] = useState(false);
   const [showDailyDiet, setShowDailyDiet] = useState(false);
   const [showBuildPlate, setShowBuildPlate] = useState(false);
@@ -80,6 +116,8 @@ const NextActions = () => {
   const [nutritionMeters, setNutritionMeters] = useState({ iron: 0, energy: 0, hydration: 0 });
   const [plateScore, setPlateScore] = useState(0);
   const [showPlateGlow, setShowPlateGlow] = useState(false);
+  const videoRef = React.useRef<HTMLVideoElement>(null);
+  const streamRef = React.useRef<MediaStream | null>(null);
 
   // Get flag from navigation state or default to yellow
   const flag: FlagType = location.state?.flag || "yellow";
@@ -103,28 +141,60 @@ const NextActions = () => {
     red: "/images/redflag-yoga.png",
   };
 
-  // Face scan animation
+  // Camera face scan - 10 second recording
   useEffect(() => {
-    if (showFaceScan && !faceScanComplete) {
-      const interval = setInterval(() => {
-        setFaceScanProgress((prev) => {
-          if (prev >= 100) {
+    if (cameraActive && !faceScanComplete) {
+      const countdownInterval = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(countdownInterval);
             setFaceScanComplete(true);
-            clearInterval(interval);
-            return 100;
+            setCameraActive(false);
+            // Stop camera stream
+            if (streamRef.current) {
+              streamRef.current.getTracks().forEach(track => track.stop());
+              streamRef.current = null;
+            }
+            return 0;
           }
-          return prev + 2;
+          return prev - 1;
         });
-      }, 50);
-      return () => clearInterval(interval);
+        setFaceScanProgress((prev) => Math.min(100, prev + 10));
+      }, 1000);
+      return () => clearInterval(countdownInterval);
     }
-  }, [showFaceScan, faceScanComplete]);
+  }, [cameraActive, faceScanComplete]);
 
-  const startFaceScan = () => {
+  const startFaceScan = async () => {
     setShowFaceScan(true);
     setFaceScanProgress(0);
     setFaceScanComplete(false);
+    setCountdown(10);
+    
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { facingMode: "user" } 
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+      setCameraActive(true);
+    } catch (err) {
+      console.error("Camera access denied:", err);
+      // Fallback to simulated scan
+      setCameraActive(true);
+    }
   };
+
+  // Cleanup camera on unmount
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, []);
 
   // Face scan results with numeric values for dynamic meal planning
   const [faceScanResults, setFaceScanResults] = useState({
@@ -511,61 +581,109 @@ const NextActions = () => {
             {/* Face Scan Section */}
             <GlassCard className="p-6" glowColor="blue">
               <h3 className="font-display text-lg font-bold mb-4 flex items-center gap-2">
-                <Scan className="w-5 h-5 text-blue-500" />
+                <Camera className="w-5 h-5 text-blue-500" />
                 Face Scan for Nutrition Analysis
               </h3>
 
               {!showFaceScan ? (
-                <Button 
-                  onClick={startFaceScan}
-                  className="w-full bg-gradient-to-r from-blue-400 to-cyan-400 hover:from-blue-500 hover:to-cyan-500 text-white shadow-lg"
-                >
-                  <Scan className="w-4 h-4 mr-2" />
-                  Scan Face for Hydration & Nutrient Levels
-                </Button>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-xl border border-blue-200">
+                    <Video className="w-8 h-8 text-blue-500" />
+                    <div>
+                      <p className="font-medium text-foreground">Camera Face Scan</p>
+                      <p className="text-sm text-muted-foreground">10-second recording to analyze your skin</p>
+                    </div>
+                  </div>
+                  <Button 
+                    onClick={startFaceScan}
+                    className="w-full bg-gradient-to-r from-blue-400 to-cyan-400 hover:from-blue-500 hover:to-cyan-500 text-white shadow-lg"
+                  >
+                    <Camera className="w-4 h-4 mr-2" />
+                    Switch On Camera & Start Scan
+                  </Button>
+                </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Face Outline with Scan Animation */}
-                  <div className="relative w-48 h-48 mx-auto">
-                    <svg viewBox="0 0 100 100" className="w-full h-full">
-                      {/* Face outline */}
-                      <ellipse cx="50" cy="50" rx="35" ry="45" fill="none" stroke="hsl(200, 80%, 60%)" strokeWidth="2" />
-                      {/* Eyes */}
-                      <circle cx="38" cy="40" r="3" fill="hsl(200, 80%, 60%)" />
-                      <circle cx="62" cy="40" r="3" fill="hsl(200, 80%, 60%)" />
-                      {/* Nose */}
-                      <line x1="50" y1="45" x2="50" y2="55" stroke="hsl(200, 80%, 60%)" strokeWidth="2" />
-                      {/* Mouth */}
-                      <path d="M 40 65 Q 50 72 60 65" fill="none" stroke="hsl(200, 80%, 60%)" strokeWidth="2" />
-                      
-                      {/* Scanning line */}
-                      {!faceScanComplete && (
-                        <line 
-                          x1="10" 
-                          y1={5 + (faceScanProgress * 0.9)} 
-                          x2="90" 
-                          y2={5 + (faceScanProgress * 0.9)}
-                          stroke="hsl(200, 100%, 70%)"
-                          strokeWidth="2"
-                          className="drop-shadow-[0_0_10px_hsl(200,100%,70%)]"
-                        />
-                      )}
-                    </svg>
+                  {/* Camera Preview with Face Overlay */}
+                  <div className="relative w-64 h-64 mx-auto rounded-2xl overflow-hidden bg-gradient-to-br from-gray-900 to-gray-800">
+                    {/* Live camera feed */}
+                    <video 
+                      ref={videoRef}
+                      autoPlay 
+                      playsInline 
+                      muted
+                      className="absolute inset-0 w-full h-full object-cover scale-x-[-1]"
+                    />
                     
-                    {/* Glow effect */}
-                    <div className="absolute inset-0 rounded-full bg-blue-400/20 animate-pulse" />
+                    {/* Face detection overlay */}
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <svg viewBox="0 0 100 100" className="w-48 h-48 opacity-80">
+                        {/* Face outline guide */}
+                        <ellipse 
+                          cx="50" cy="50" rx="35" ry="45" 
+                          fill="none" 
+                          stroke="hsl(200, 80%, 60%)" 
+                          strokeWidth="1.5"
+                          strokeDasharray="5,3"
+                          className="animate-pulse"
+                        />
+                        {/* Corner brackets */}
+                        <path d="M 15 25 L 15 15 L 25 15" fill="none" stroke="hsl(200, 100%, 70%)" strokeWidth="2" />
+                        <path d="M 75 15 L 85 15 L 85 25" fill="none" stroke="hsl(200, 100%, 70%)" strokeWidth="2" />
+                        <path d="M 85 75 L 85 85 L 75 85" fill="none" stroke="hsl(200, 100%, 70%)" strokeWidth="2" />
+                        <path d="M 25 85 L 15 85 L 15 75" fill="none" stroke="hsl(200, 100%, 70%)" strokeWidth="2" />
+                      </svg>
+                    </div>
+
+                    {/* Scanning animation overlay */}
+                    {cameraActive && !faceScanComplete && (
+                      <div 
+                        className="absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent drop-shadow-[0_0_10px_hsl(180,100%,60%)]"
+                        style={{ 
+                          top: `${(faceScanProgress / 100) * 100}%`,
+                          transition: 'top 0.5s ease-out'
+                        }}
+                      />
+                    )}
+                    
+                    {/* Countdown Timer */}
+                    {cameraActive && !faceScanComplete && (
+                      <div className="absolute top-4 right-4 w-12 h-12 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center border-2 border-cyan-400">
+                        <span className="text-xl font-bold text-cyan-400">{countdown}</span>
+                      </div>
+                    )}
+
+                    {/* Recording indicator */}
+                    {cameraActive && !faceScanComplete && (
+                      <div className="absolute top-4 left-4 flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/80 backdrop-blur-sm">
+                        <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                        <span className="text-xs text-white font-medium">REC</span>
+                      </div>
+                    )}
+
+                    {/* Scan complete overlay */}
+                    {faceScanComplete && (
+                      <div className="absolute inset-0 bg-gradient-to-br from-green-500/30 to-cyan-500/30 flex items-center justify-center backdrop-blur-sm">
+                        <div className="text-center">
+                          <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-2 drop-shadow-lg" />
+                          <p className="text-white font-bold text-lg">Scan Complete!</p>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Progress */}
-                  {!faceScanComplete && (
+                  {cameraActive && !faceScanComplete && (
                     <div className="text-center">
-                      <div className="w-full bg-blue-100 rounded-full h-2 mb-2">
+                      <div className="w-full bg-blue-100 rounded-full h-3 mb-2 overflow-hidden">
                         <div 
-                          className="bg-gradient-to-r from-blue-400 to-cyan-400 h-2 rounded-full transition-all"
+                          className="bg-gradient-to-r from-blue-400 via-cyan-400 to-blue-400 h-3 rounded-full transition-all duration-1000"
                           style={{ width: `${faceScanProgress}%` }}
                         />
                       </div>
-                      <p className="text-sm text-muted-foreground">Analyzing... {faceScanProgress}%</p>
+                      <p className="text-sm text-muted-foreground">
+                        Analyzing facial features... {countdown}s remaining
+                      </p>
                     </div>
                   )}
 
