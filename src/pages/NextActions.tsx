@@ -1028,21 +1028,34 @@ const NextActions = () => {
 
                     {/* Food Items to Add */}
                     <div className="space-y-2">
-                      <h4 className="font-semibold text-sm">Tap foods to add:</h4>
-                      <div className="grid grid-cols-4 gap-2">
-                        {Object.entries(foodItems).map(([zone, foods]) =>
-                          foods.slice(0, 2).map((food, i) => (
-                            <button
-                              key={`${zone}-${i}`}
-                              onClick={() => addToPlate(food, zone)}
-                              className="p-2 rounded-xl bg-white/60 hover:bg-white/90 hover:scale-110 transition-all text-center"
-                              title={food.name}
-                            >
-                              <span className="text-xl">{food.icon}</span>
-                              <p className="text-xs truncate">{food.name}</p>
-                            </button>
-                          ))
-                        )}
+                      <h4 className="font-semibold text-sm">Tap foods to add: ({Object.values(foodItems).flat().length} items)</h4>
+                      <div className="max-h-64 overflow-y-auto pr-2 scrollbar-thin">
+                        {Object.entries(foodItems).map(([zone, foods]) => (
+                          <div key={zone} className="mb-3">
+                            <div className={cn(
+                              "text-xs font-semibold mb-2 px-2 py-1 rounded-full inline-block",
+                              zone === "energy" && "bg-amber-100 text-amber-700",
+                              zone === "iron" && "bg-rose-100 text-rose-700",
+                              zone === "hormone" && "bg-purple-100 text-purple-700",
+                              zone === "hydration" && "bg-blue-100 text-blue-700"
+                            )}>
+                              {zone.charAt(0).toUpperCase() + zone.slice(1)} ({foods.length})
+                            </div>
+                            <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
+                              {foods.map((food, i) => (
+                                <button
+                                  key={`${zone}-${i}`}
+                                  onClick={() => addToPlate(food, zone)}
+                                  className="p-1.5 rounded-lg bg-white/60 hover:bg-white/90 hover:scale-105 transition-all text-center"
+                                  title={food.name}
+                                >
+                                  <span className="text-lg">{food.icon}</span>
+                                  <p className="text-[10px] truncate leading-tight">{food.name}</p>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
 
