@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { 
   Apple, 
@@ -24,7 +24,6 @@ import {
   ThermometerSun,
   Sparkles,
   Utensils,
-  Play,
   Camera,
   Video
 } from "lucide-react";
@@ -35,6 +34,8 @@ import { toast } from "sonner";
 import FloatingFeathers from "@/components/FloatingFeathers";
 import ParticleBackground from "@/components/ParticleBackground";
 import GlassCard from "@/components/GlassCard";
+import ScanHistory from "@/components/ScanHistory";
+import { useScanResult } from "@/hooks/useScanResult";
 
 type FlagType = "green" | "yellow" | "red";
 type CyclePhase = "period" | "follicular" | "ovulation" | "luteal";
@@ -171,6 +172,31 @@ const foodItems = {
   ],
 };
 
+const cameraErrorText = (error: unknown): string => {
+  switch ((error as DOMException)?.name) {
+    case "NotAllowedError":
+      return "Camera permission is blocked. Click the camera or lock icon in the address bar, allow the camera, then try again.";
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return "No camera was found. Connect a camera and try again.";
+    case "NotReadableError":
+      return "The camera is being used by another app. Close apps such as Zoom, Teams or Camera, then try again.";
+    default:
+      return "The camera could not start. Please try again.";
+  }
+};
+
+/** True for a covered lens or a camera that sends only black pictures. */
+const isBlackFrame = (video: HTMLVideoElement): boolean => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !video.videoWidth) return false;
+  ctx.drawImage(video, 0, 0, 16, 16);
+  const { data } = ctx.getImageData(0, 0, 16, 16);
+  return data.every((value, i) => i % 4 === 3 || value < 16);
+};
+
 const NextActions = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -190,9 +216,16 @@ const NextActions = () => {
   const [showPlateGlow, setShowPlateGlow] = useState(false);
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const darkFramesRef = React.useRef(0);
+  const isMountedRef = React.useRef(true);
 
-  // Get flag from navigation state or default to yellow
-  const flag: FlagType = location.state?.flag || "yellow";
+  // The flag always comes from a stored scan: the one just viewed, or the latest.
+  const { scan, history, loading, failed } = useScanResult(location.state?.sessionId, location.state?.result);
+  const hasFlag = !!scan && scan.flag !== "inconclusive";
+  // Only used for look-ups while no flag exists; the flag-based tabs are not shown then.
+  const flag: FlagType = scan && scan.flag !== "inconclusive" ? scan.flag : "green";
+  const openScan = scan ? { state: { sessionId: scan.sessionId, result: scan } } : undefined;
 
   const flagColors = {
     green: { bg: "bg-green-100", text: "text-green-700", border: "border-green-300", glow: "green" as const },
@@ -213,58 +246,89 @@ const NextActions = () => {
     red: "/images/redflag-yoga.png",
   };
 
-  // Camera face scan - 10 second recording
+  const stopCamera = () => {
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    setCameraActive(false);
+  };
+
+  // The scan never runs without a picture: say what went wrong and allow a retry
+  const failFaceScan = (message: string) => {
+    stopCamera();
+    setShowFaceScan(false);
+    setCameraError(message);
+  };
+
+  // Connects the camera whenever the preview appears, including after switching tabs
+  const attachCamera = useCallback((video: HTMLVideoElement | null) => {
+    videoRef.current = video;
+    if (video && streamRef.current) video.srcObject = streamRef.current;
+  }, []);
+
+  // Camera face scan - 10 second recording, counted from the first live picture
   useEffect(() => {
     if (cameraActive && !faceScanComplete) {
       const countdownInterval = setInterval(() => {
-        setCountdown((prev) => {
-          if (prev <= 1) {
-            clearInterval(countdownInterval);
-            setFaceScanComplete(true);
-            setCameraActive(false);
-            // Stop camera stream
-            if (streamRef.current) {
-              streamRef.current.getTracks().forEach(track => track.stop());
-              streamRef.current = null;
-            }
-            return 0;
+        if (videoRef.current) {
+          darkFramesRef.current = isBlackFrame(videoRef.current) ? darkFramesRef.current + 1 : 0;
+          if (darkFramesRef.current >= 4) {
+            failFaceScan("The camera is on but the picture is black. Open the camera cover or turn on a light, then try again.");
+            return;
           }
-          return prev - 1;
-        });
+        }
+        setCountdown((prev) => Math.max(0, prev - 1));
         setFaceScanProgress((prev) => Math.min(100, prev + 10));
       }, 1000);
       return () => clearInterval(countdownInterval);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- failFaceScan only uses refs and setters
   }, [cameraActive, faceScanComplete]);
 
+  useEffect(() => {
+    if (cameraActive && countdown === 0) {
+      stopCamera();
+      setFaceScanComplete(true);
+    }
+  }, [cameraActive, countdown]);
+
   const startFaceScan = async () => {
-    setShowFaceScan(true);
+    stopCamera();
+    setCameraError(null);
     setFaceScanProgress(0);
     setFaceScanComplete(false);
     setCountdown(10);
-    
+    darkFramesRef.current = 0;
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError("This browser blocks the camera on this address. Open the app with https:// or http://localhost.");
+      return;
+    }
+
+    setShowFaceScan(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { facingMode: "user" } 
       });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
+      if (!isMountedRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
       }
-      setCameraActive(true);
+      streamRef.current = stream;
+      stream.getVideoTracks()[0].onended = () => failFaceScan("The camera was disconnected. Please try again.");
+      if (videoRef.current) videoRef.current.srcObject = stream;
+      // The countdown starts from the preview's onPlaying event
     } catch (err) {
-      console.error("Camera access denied:", err);
-      // Fallback to simulated scan
-      setCameraActive(true);
+      console.error("Camera could not start:", err);
+      if (isMountedRef.current) failFaceScan(cameraErrorText(err));
     }
   };
 
   // Cleanup camera on unmount
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
-      }
+      isMountedRef.current = false;
+      streamRef.current?.getTracks().forEach(track => track.stop());
     };
   }, []);
 
@@ -519,6 +583,7 @@ const NextActions = () => {
         { icon: Moon, text: "Improve sleep quality - aim for 8 hours", type: "tip" },
         { icon: Heart, text: "Practice stress-reduction techniques", type: "tip" },
         { icon: Clipboard, text: "Access your stress diary", type: "action" },
+        { icon: Activity, text: "Log your symptoms and cycle dates", type: "tip" },
       ],
     },
     yellow: {
@@ -527,6 +592,7 @@ const NextActions = () => {
         { icon: AlertCircle, text: "Repeat scan for 5 consecutive days for accurate analysis", type: "warning" },
         { icon: Activity, text: "Possible hormonal imbalance detected", type: "info" },
         { icon: Stethoscope, text: "Consider consulting a gynecologist", type: "action" },
+        { icon: Clipboard, text: "Track symptoms across multiple cycles", type: "action" },
       ],
     },
     red: {
@@ -536,6 +602,7 @@ const NextActions = () => {
         { icon: Clock, text: "Daily patch scan for 3 weeks recommended", type: "critical" },
         { icon: Clipboard, text: "Recommended investigations: LH/FSH ratio, fasting insulin, DHEA-S", type: "action" },
         { icon: Stethoscope, text: "Find a gynecologist near you", type: "urgent" },
+        { icon: Activity, text: "Continue regular scans so your clinician can see the trend over time", type: "action" },
       ],
     },
   };
@@ -556,31 +623,59 @@ const NextActions = () => {
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-4">
             <button
-              onClick={() => navigate("/results")}
+              onClick={() => navigate("/results", openScan)}
               className="w-10 h-10 rounded-full bg-white/80 backdrop-blur-sm shadow-soft flex items-center justify-center hover:shadow-card transition-all"
             >
               <ArrowLeft className="w-5 h-5 text-foreground" />
             </button>
             <div>
               <h1 className="font-display text-2xl md:text-3xl font-bold text-foreground">Next Actions</h1>
-              <div className={cn(
-                "inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium mt-1",
-                flagColors[flag].bg,
-                flagColors[flag].text,
-                flagColors[flag].border,
-                "border"
-              )}>
-                {flag === "green" && <CheckCircle className="w-4 h-4" />}
-                {flag === "yellow" && <AlertCircle className="w-4 h-4" />}
-                {flag === "red" && <AlertCircle className="w-4 h-4" />}
-                {flagLabels[flag]}
-              </div>
+              {hasFlag && (
+                <div className={cn(
+                  "inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium mt-1",
+                  flagColors[flag].bg,
+                  flagColors[flag].text,
+                  flagColors[flag].border,
+                  "border"
+                )}>
+                  {flag === "green" && <CheckCircle className="w-4 h-4" />}
+                  {flag === "yellow" && <AlertCircle className="w-4 h-4" />}
+                  {flag === "red" && <AlertCircle className="w-4 h-4" />}
+                  {flagLabels[flag]}
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground mt-1">
+                Preliminary screening support, not a diagnosis or treatment.
+              </p>
             </div>
           </div>
         </div>
 
+        {!hasFlag && (
+          <div className="space-y-6">
+            <GlassCard className="p-6 text-center">
+              <h2 className="font-display text-xl font-bold mb-2">
+                {loading ? "Loading your latest scan..." : "No scan result available"}
+              </h2>
+              <p className="text-muted-foreground mb-4">
+                {scan?.flagExplanation
+                  ?? (loading ? "Your next actions depend on the scan flag."
+                    : failed ? "Could not reach Firebase. Check your connection and try again."
+                    : "Complete a 60-second scan to see your next actions.")}
+              </p>
+              {!loading && (
+                <Button variant="gradient" onClick={() => navigate("/scan")}>
+                  <Scan className="w-4 h-4 mr-2" />
+                  Start Scan
+                </Button>
+              )}
+            </GlassCard>
+            <ScanHistory scans={history} />
+          </div>
+        )}
+
         {/* Tabs */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        {hasFlag && <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="w-full grid grid-cols-4 bg-white/60 backdrop-blur-xl rounded-2xl p-1 mb-6 shadow-soft border border-rose-medium/20">
             <TabsTrigger 
               value="nutrition" 
@@ -666,6 +761,12 @@ const NextActions = () => {
                       <p className="text-sm text-muted-foreground">10-second recording to analyze your skin</p>
                     </div>
                   </div>
+                  {cameraError && (
+                    <div role="alert" className="flex items-start gap-3 p-4 rounded-xl border border-yellow-300 bg-yellow-50 text-sm text-foreground">
+                      <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0" />
+                      {cameraError}
+                    </div>
+                  )}
                   <Button 
                     onClick={startFaceScan}
                     className="w-full bg-gradient-to-r from-blue-400 to-cyan-400 hover:from-blue-500 hover:to-cyan-500 text-white shadow-lg"
@@ -680,7 +781,8 @@ const NextActions = () => {
                   <div className="relative w-64 h-64 mx-auto rounded-2xl overflow-hidden bg-gradient-to-br from-gray-900 to-gray-800">
                     {/* Live camera feed */}
                     <video 
-                      ref={videoRef}
+                      ref={attachCamera}
+                      onPlaying={() => streamRef.current && setCameraActive(true)}
                       autoPlay 
                       playsInline 
                       muted
@@ -743,6 +845,12 @@ const NextActions = () => {
                       </div>
                     )}
                   </div>
+
+                  {!cameraActive && !faceScanComplete && (
+                    <p className="text-sm text-center text-muted-foreground">
+                      Starting camera... Choose Allow if your browser asks.
+                    </p>
+                  )}
 
                   {/* Progress */}
                   {cameraActive && !faceScanComplete && (
@@ -1163,26 +1271,6 @@ const NextActions = () => {
                 </div>
               )}
             </GlassCard>
-
-            {/* Tutorial Video Section */}
-            <GlassCard className="p-6" glowColor="blue">
-              <h3 className="font-display text-lg font-bold mb-4 flex items-center gap-2">
-                <Play className="w-5 h-5 text-blue-500" />
-                Yoga Guide Tutorial
-              </h3>
-              <div className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-blue-50 to-purple-50">
-                <video 
-                  src="/videos/tutorial.mp4"
-                  controls
-                  playsInline
-                  className="w-full h-auto"
-                  poster=""
-                />
-              </div>
-              <p className="text-sm text-muted-foreground mt-3 text-center">
-                Watch this guide to learn proper form and breathing techniques for all poses
-              </p>
-            </GlassCard>
           </TabsContent>
 
           {/* DIAGNOSIS TAB */}
@@ -1240,7 +1328,13 @@ const NextActions = () => {
                   Find Gynecologist Near You
                 </Button>
               )}
+              <Button variant="outline" className="w-full mt-4" onClick={() => navigate("/scan")}>
+                <Scan className="w-4 h-4 mr-2" />
+                Repeat Scan
+              </Button>
             </GlassCard>
+
+            <ScanHistory scans={history} />
 
             {/* AI Chatbot Bubble */}
             <div className="fixed bottom-6 right-6 z-50">
@@ -1354,7 +1448,7 @@ const NextActions = () => {
               </div>
             </GlassCard>
           </TabsContent>
-        </Tabs>
+        </Tabs>}
       </div>
     </div>
   );

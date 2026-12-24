@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,220 +10,123 @@ import {
   Zap,
   AlertTriangle,
   RotateCcw,
-  Info
+  Info,
+  Droplets,
+  Move
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import FloatingFeathers from "@/components/FloatingFeathers";
+import { IMU_CONFIG, SCAN_CONFIG } from "@/config/scanConfig";
+import { useLiveScan, type FinishedScan } from "@/hooks/useLiveScan";
+import type { SensorStatus } from "@/hooks/useFirebaseSensors";
+import { calculateEda } from "@/utils/edaCalculator";
+import { estimateRmssd } from "@/utils/hrvCalculator";
+import { removeFalsePulses } from "@/utils/hrFilter";
+import { median } from "@/utils/stats";
+import { calculateImu } from "@/utils/imuCalculator";
+import type { RescanReason } from "@/utils/scanAnalysis";
+import { drawBiosensorChart } from "@/utils/biosensorChart";
+
+const STATUS_TEXT: Record<SensorStatus, string> = {
+  "not-configured": "Firebase is not configured",
+  error: "Firebase refused access to the sensor data",
+  connecting: "Connecting to Firebase...",
+  waiting: "Firebase connected – no new readings from the device",
+  live: "Firebase connected – receiving live readings",
+};
 
 const Scan = () => {
   const navigate = useNavigate();
-  const [isScanning, setIsScanning] = useState(false);
-  const [countdown, setCountdown] = useState(60);
-  const [progress, setProgress] = useState(0);
-  const [motionAlert, setMotionAlert] = useState(false);
-  const [scanComplete, setScanComplete] = useState(false);
+  const [finished, setFinished] = useState<FinishedScan | null>(null);
+  const [retry, setRetry] = useState<RescanReason>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const animationRef = useRef<number>();
-  
-  // Simulated real-time data
-  const [vitals, setVitals] = useState({
-    heartRate: 72,
-    rmssd: 45,
-    temperature: 36.6,
-    gsr: 2.4,
+
+  const openResults = ({ result }: FinishedScan) =>
+    navigate("/results", { state: { sessionId: result.sessionId, result } });
+
+  const scan = useLiveScan((done) => {
+    // Shaken patch or no pulse at all: stay here and ask for another scan.
+    if (done.result.flag === "inconclusive") {
+      setRetry(done.result.rescanReason);
+      if (done.result.rescanReason === "shaken") toast.warning("The patch was shaken too much. Please scan again.");
+      scan.reset();
+      return;
+    }
+    setFinished(done);
+    if (!done.saved) toast.error("Firebase did not confirm that the result was saved.");
+    else if (done.failedWrites) toast.warning(`${done.failedWrites} sensor readings could not be stored.`);
+    if (!done.historyLoaded) toast.warning("Earlier scans could not be loaded, so no baseline was used.");
   });
+  const { reading, status, samples, startTime, elapsedMs } = scan;
+  const scanComplete = scan.isComplete;
+  const isScanning = scan.isScanning && !scanComplete;
+  const countdown = Math.ceil((SCAN_CONFIG.durationMs - elapsedMs) / 1000);
+  const progress = (elapsedMs / SCAN_CONFIG.durationMs) * 100;
+
+  const imu = useMemo(() => calculateImu(samples), [samples]);
+  const eda = useMemo(() => calculateEda(samples), [samples]);
+  const cleaned = useMemo(() => removeFalsePulses(samples), [samples]);
+  const pulses = useMemo(() => cleaned.flatMap((s) => (s.hr === null ? [] : [s.hr])), [cleaned]);
+  const rmssd = useMemo(() => estimateRmssd(pulses), [pulses]);
+  // While scanning, the middle of the last five good readings hides one-off sensor errors.
+  const heartRate = reading && isScanning && pulses.length ? median(pulses.slice(-5)) : reading?.hr;
+  const lastMotion = imu.points[imu.points.length - 1];
+  const lastMovedAt = imu.points.reduce((last, p) => (p.moving ? p.timestamp : last), 0);
+  const motionAlert = isScanning && startTime + elapsedMs - lastMovedAt < IMU_CONFIG.warningHoldMs;
+  const noData = isScanning && status !== "live" && elapsedMs > SCAN_CONFIG.staleAfterMs;
 
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
 
   const cardExplanations: Record<string, string> = {
     hr: "Heart Rate: Beats per minute. Normal resting is 60-100 bpm.",
-    rmssd: "RMSSD: Heart rate variability measure. Higher = better stress recovery.",
-    temp: "Body Temperature: Core temp can indicate ovulation phase.",
-    gsr: "GSR: Galvanic skin response. Reflects emotional/stress states.",
+    rmssd: "RMSSD: Heart rate variability measure, estimated from your heart rate readings. Higher = better stress recovery.",
+    temp: "Skin Temperature: Measured at the sensor, so it is lower than core body temperature.",
+    gsr: "GSR: Galvanic skin response. Reflects arousal (stress, heat, activity), not PCOS. Shown as the raw sensor reading until calibrated.",
+    spo2: "SpO2: Blood oxygen saturation. Recorded for information; it does not affect the flag.",
+    imu: "Motion: Hand rotation speed from the gyroscope, after removing its resting offset. Movement can disturb the other sensors.",
   };
 
-  // Simulate motion detection
-  const simulateMotion = useCallback(() => {
-    if (Math.random() > 0.95 && isScanning && !scanComplete) {
-      setMotionAlert(true);
-      toast.warning("Motion detected! Keep your hand still.", {
-        icon: <AlertTriangle className="w-5 h-5" />,
-      });
+  useEffect(() => {
+    if (!motionAlert) return;
+    toast.warning("Motion detected! Keep your hand still.", {
+      id: "motion",
+      icon: <AlertTriangle className="w-5 h-5" />,
+    });
+  }, [motionAlert]);
+
+  useEffect(() => {
+    if (canvasRef.current) {
+      drawBiosensorChart(canvasRef.current, { samples: cleaned, startTime, edaEvents: eda.events });
     }
-  }, [isScanning, scanComplete]);
+  }, [cleaned, startTime, eda]);
 
-  // Combined waveform drawing
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (scanComplete) toast.success("Scan finished. Analyzing results...");
+  }, [scanComplete]);
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  // Same short pause before leaving the page as before.
+  useEffect(() => {
+    if (!finished) return;
+    const timer = setTimeout(() => openResults(finished), 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- openResults only wraps navigate
+  }, [finished]);
 
-    const width = canvas.width;
-    const height = canvas.height;
-    let time = 0;
-
-    const draw = () => {
-      ctx.clearRect(0, 0, width, height);
-      
-      // Background grid
-      ctx.strokeStyle = 'hsla(345, 30%, 70%, 0.15)';
-      ctx.lineWidth = 1;
-      for (let y = 0; y < height; y += 20) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-        ctx.stroke();
-      }
-
-      const centerY = height / 2;
-      
-      // 1. HRV Sparkline (faint, behind) - subtle wavy line
-      ctx.beginPath();
-      ctx.strokeStyle = 'hsla(175, 50%, 55%, 0.35)';
-      ctx.lineWidth = 1.5;
-      for (let x = 0; x < width; x++) {
-        const hrvY = centerY + Math.sin((x + time * 0.5) * 0.03) * 15 + 
-                     Math.sin((x + time) * 0.08) * 8;
-        if (x === 0) ctx.moveTo(x, hrvY);
-        else ctx.lineTo(x, hrvY);
-      }
-      ctx.stroke();
-
-      // 2. EDA Ticks (vertical pulses)
-      ctx.strokeStyle = 'hsla(15, 75%, 70%, 0.6)';
-      ctx.lineWidth = 2;
-      const edaInterval = 40;
-      for (let x = (time * 2) % edaInterval; x < width; x += edaInterval) {
-        const pulseHeight = 15 + Math.random() * 20;
-        ctx.beginPath();
-        ctx.moveTo(x, centerY + pulseHeight);
-        ctx.lineTo(x, centerY - pulseHeight);
-        ctx.stroke();
-      }
-
-      // 3. PPG Wave (front, prominent) - classic heartbeat pattern
-      ctx.beginPath();
-      ctx.strokeStyle = 'hsla(345, 65%, 60%, 1)';
-      ctx.lineWidth = 3;
-      ctx.shadowColor = 'hsla(345, 65%, 60%, 0.5)';
-      ctx.shadowBlur = 8;
-      
-      for (let x = 0; x < width; x++) {
-        const phase = ((x + time * 3) % 80) / 80;
-        let ppgY = centerY;
-        
-        // Create heartbeat-like PPG waveform
-        if (phase < 0.1) {
-          // P wave (small bump)
-          ppgY = centerY - Math.sin(phase * Math.PI / 0.1) * 8;
-        } else if (phase < 0.2) {
-          // Baseline
-          ppgY = centerY;
-        } else if (phase < 0.25) {
-          // Q dip
-          ppgY = centerY + (phase - 0.2) * 80;
-        } else if (phase < 0.35) {
-          // R peak (sharp spike)
-          ppgY = centerY - 35 + Math.abs(phase - 0.3) * 700;
-        } else if (phase < 0.4) {
-          // S dip
-          ppgY = centerY + (0.4 - phase) * 60;
-        } else if (phase < 0.6) {
-          // T wave
-          ppgY = centerY - Math.sin((phase - 0.4) * Math.PI / 0.2) * 15;
-        } else {
-          // Baseline
-          ppgY = centerY + Math.sin((phase - 0.6) * Math.PI * 2.5) * 3;
-        }
-        
-        if (x === 0) ctx.moveTo(x, ppgY);
-        else ctx.lineTo(x, ppgY);
-      }
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-
-      if (isScanning && !scanComplete) {
-        time += 1;
-        animationRef.current = requestAnimationFrame(draw);
-      }
-    };
-
-    if (isScanning && !scanComplete) {
-      draw();
-    } else {
-      // Draw static state
-      ctx.clearRect(0, 0, width, height);
-      ctx.strokeStyle = 'hsla(345, 30%, 70%, 0.3)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, height / 2);
-      ctx.lineTo(width, height / 2);
-      ctx.stroke();
+  const beginScan = (message: string) => {
+    try {
+      scan.start();
+      setFinished(null);
+      setRetry(null);
+      toast.info(message);
+    } catch (error) {
+      console.error("Could not start the scan:", error);
+      toast.error("Cannot start the scan: Firebase is not available.");
     }
-
-    return () => {
-      if (animationRef.current) {
-        cancelAnimationFrame(animationRef.current);
-      }
-    };
-  }, [isScanning, scanComplete]);
-
-  // Update vitals during scan
-  useEffect(() => {
-    if (!isScanning || scanComplete) return;
-
-    const vitalsInterval = setInterval(() => {
-      setVitals({
-        heartRate: Math.floor(68 + Math.random() * 12),
-        rmssd: Math.floor(40 + Math.random() * 20),
-        temperature: +(36.4 + Math.random() * 0.5).toFixed(1),
-        gsr: +(2.0 + Math.random() * 1.0).toFixed(1),
-      });
-      simulateMotion();
-    }, 1000);
-
-    return () => clearInterval(vitalsInterval);
-  }, [isScanning, scanComplete, simulateMotion]);
-
-  // Countdown timer
-  useEffect(() => {
-    if (!isScanning || countdown === 0 || scanComplete) return;
-
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          setScanComplete(true);
-          setIsScanning(false);
-          toast.success("Scan complete! Analyzing results...");
-          setTimeout(() => navigate("/results"), 1500);
-          return 0;
-        }
-        return prev - 1;
-      });
-      setProgress((prev) => Math.min(prev + (100 / 60), 100));
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [isScanning, countdown, scanComplete, navigate]);
-
-  const startScan = () => {
-    setIsScanning(true);
-    setCountdown(60);
-    setProgress(0);
-    setMotionAlert(false);
-    setScanComplete(false);
-    toast.info("Starting scan. Please remain still.");
   };
 
-  const restartScan = () => {
-    setMotionAlert(false);
-    setCountdown(60);
-    setProgress(0);
-    toast.info("Scan restarted. Keep your hand still.");
-  };
+  const startScan = () => beginScan("Starting scan. Please remain still.");
+  const restartScan = () => beginScan("Scan restarted. Keep your hand still.");
 
   return (
     <div className="min-h-screen gradient-background p-4 md:p-8 relative">
@@ -268,6 +171,12 @@ const Scan = () => {
           )}
         </div>
 
+        {/* Device connection */}
+        <div className="mb-6 -mt-3 px-4 flex items-center gap-2 text-xs text-muted-foreground" role="status">
+          <span className={cn("w-2 h-2 rounded-full", status === "live" ? "bg-teal" : "bg-coral")} />
+          {STATUS_TEXT[status]}
+        </div>
+
         {/* Main Scan Visualization - Combined Waveform */}
         <Card className="border-0 shadow-card mb-6 overflow-hidden animate-fade-in-up">
           <CardContent className="p-0">
@@ -280,7 +189,7 @@ const Scan = () => {
                 Biosensor Waveforms
               </h2>
               <p className="text-primary-foreground/80 text-sm mt-1 relative z-10">
-                PPG • HRV Sparkline • EDA Ticks
+                HR Trend • HRV Sparkline • EDA Ticks
               </p>
             </div>
 
@@ -297,15 +206,15 @@ const Scan = () => {
                 <div className="flex flex-wrap gap-4 mt-4 justify-center">
                   <div className="flex items-center gap-2">
                     <div className="w-6 h-1 bg-primary rounded-full" />
-                    <span className="text-xs text-muted-foreground">PPG Wave</span>
+                    <span className="text-xs text-muted-foreground">Live HR Trend (BPM)</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="w-6 h-0.5 bg-teal/50 rounded-full" />
-                    <span className="text-xs text-muted-foreground">HRV Sparkline</span>
+                    <span className="text-xs text-muted-foreground">HRV Sparkline (est.)</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="w-0.5 h-4 bg-coral rounded-full" />
-                    <span className="text-xs text-muted-foreground">EDA Ticks</span>
+                    <span className="text-xs text-muted-foreground">EDA Ticks (raw GSR)</span>
                   </div>
                 </div>
               </div>
@@ -314,12 +223,14 @@ const Scan = () => {
         </Card>
 
         {/* Real-time Mini Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
           {[
-            { id: "hr", label: "Heart Rate", value: vitals.heartRate, unit: "bpm", icon: Heart, color: "primary" },
-            { id: "rmssd", label: "RMSSD", value: vitals.rmssd, unit: "ms", icon: Activity, color: "teal" },
-            { id: "temp", label: "Temp", value: vitals.temperature, unit: "°C", icon: Thermometer, color: "coral" },
-            { id: "gsr", label: "GSR", value: vitals.gsr, unit: "μS", icon: Zap, color: "secondary" },
+            { id: "hr", label: "Heart Rate", value: heartRate?.toFixed(0), unit: "bpm", icon: Heart, color: "primary" },
+            { id: "rmssd", label: "RMSSD (est.)", value: rmssd?.toFixed(0), unit: "ms", icon: Activity, color: "teal" },
+            { id: "temp", label: "Temp", value: reading?.temp?.toFixed(1), unit: "°C", icon: Thermometer, color: "coral" },
+            { id: "gsr", label: "GSR", value: reading?.gsr, unit: "raw", icon: Zap, color: "secondary" },
+            { id: "spo2", label: "SpO2", value: reading?.spo2, unit: "%", icon: Droplets, color: "teal" },
+            { id: "imu", label: "Motion", value: isScanning && reading ? lastMotion?.magnitude.toFixed(1) : null, unit: "°/s", icon: Move, color: "coral" },
           ].map((vital) => (
             <Card 
               key={vital.id}
@@ -340,7 +251,7 @@ const Scan = () => {
                   "text-2xl font-bold font-display",
                   isScanning && "animate-pulse"
                 )}>
-                  {vital.value}
+                  {vital.value ?? "—"}
                   <span className="text-xs text-muted-foreground ml-1">{vital.unit}</span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">{vital.label}</p>
@@ -398,6 +309,19 @@ const Scan = () => {
           </div>
         )}
 
+        {/* No data warning */}
+        {noData && (
+          <Card className="border-2 border-coral bg-coral/10 mb-6 animate-fade-in-up">
+            <CardContent className="p-4 flex items-center gap-3">
+              <AlertTriangle className="w-6 h-6 text-coral" />
+              <div>
+                <p className="font-semibold text-coral">No new sensor data</p>
+                <p className="text-sm text-muted-foreground">{STATUS_TEXT[status]}. Check that the device is on and touching your skin.</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Motion Alert */}
         {motionAlert && isScanning && (
           <Card className="border-2 border-coral bg-coral/10 mb-6 animate-fade-in-up">
@@ -413,6 +337,25 @@ const Scan = () => {
                 <RotateCcw className="w-4 h-4 mr-2" />
                 Restart
               </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Rescan needed */}
+        {retry && !isScanning && (
+          <Card className="border-2 border-primary/30 mb-6 animate-fade-in-up">
+            <CardContent className="p-4 flex items-center gap-3">
+              <Heart className="w-6 h-6 text-primary" />
+              <div>
+                <p className="font-semibold">
+                  {retry === "shaken" ? "The patch was shaken too much" : "Let's scan once more"}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {retry === "shaken"
+                    ? "Strong movement disturbed the sensors. Rest your hand on a table and scan again."
+                    : "No pulse was detected. Place your finger on the sensor, wait until Heart Rate shows a number, then start."}
+                </p>
+              </div>
             </CardContent>
           </Card>
         )}
@@ -435,9 +378,10 @@ const Scan = () => {
             variant="gradient"
             size="xl"
             className="w-full animate-fade-in-up"
-            onClick={() => navigate("/results")}
+            disabled={!finished}
+            onClick={() => finished && openResults(finished)}
           >
-            View Results
+            {finished ? "View Results" : "Analyzing..."}
           </Button>
         )}
       </div>
